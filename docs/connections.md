@@ -1,0 +1,43 @@
+# How ClaudApter connects
+
+Claude Code only speaks the **Anthropic Messages** API. ClaudApter lets it use a provider in one of two ways:
+
+```text
+Gateway:  Claude Code ──Messages──▶ Protoverta (127.0.0.1) ──Messages / Chat / Responses──▶ provider
+Direct:   Claude Code ──Anthropic Messages──▶ local retry relay (127.0.0.1) ──▶ provider
+```
+
+| | Local gateway (default) | Direct |
+|---|---|---|
+| Path | Claude Code → Protoverta on your computer → provider | Claude Code → provider (through a small retry relay) |
+| Provider APIs | Anthropic Messages, Chat Completions or Responses (translated) | Anthropic Messages only |
+| Extras | Retries by error class, stream checks, keep-alives, clear errors, `x-api-key` providers | Retries |
+| Choose when | Almost always | The provider accepts only the official client (for example AgentRouter); chosen automatically |
+
+Setup chooses the mode for you. To change it, use **More settings → Connection details**, or set `execution_mode = "gateway"` or `"direct"` for the provider in the [configuration file](config-file.md). Your API key stays on your computer in both modes: in gateway mode, Claude Code only gets a temporary local token.
+
+## What is translated
+
+When the provider speaks another API than Anthropic Messages, Protoverta converts each request and response on your computer:
+
+- text, streaming, user images (URL or base64) and function tools, including several tool calls;
+- reasoning: public reasoning is kept where the target API can represent it and omitted otherwise; it is never shown as answer text or given a fake signature;
+- token usage, corrected with the provider's real counts at the end.
+
+Not translated: hosted tools (web search and similar), audio/video, provider-owned file IDs, compaction, and hidden reasoning history between APIs. Translated sessions disable thinking and unsupported experimental features in the child process. Sessions containing unsupported blocks cannot be resumed through translation.
+
+Unsupported requests fail with a clear error instead of being silently changed. Details for every route: [Protoverta documentation](https://haiancao.github.io/Protoverta/).
+
+## Model limits
+
+Claude Code is given `CLAUDE_CODE_MAX_CONTEXT_TOKENS` and `CLAUDE_CODE_MAX_OUTPUT_TOKENS` from the provider's model list when reported (OpenRouter and TokenHarbor do; NVIDIA NIM does not). The output limit is capped at half the context window. Values set under **More settings → Model limits** always win.
+
+The launcher also sets `CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK=1` (unless you set it), so Claude Code does not switch a flagged request to a built-in Claude model your provider does not serve.
+
+:::{note}
+Anthropic does not support routing Claude Code to non-Claude models through third-party gateways. A model in a provider's list is not guaranteed to work well with Claude Code.
+:::
+
+## Tested providers
+
+OpenRouter, NVIDIA NIM, TokenHarbor and AgentRouter are tested with live checks. Their known limits and recommended settings: [provider compatibility](https://github.com/HaianCao/Protoverta/blob/main/docs/compatibility/providers.md).
