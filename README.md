@@ -33,7 +33,27 @@ Claude Code speaks the Anthropic Messages API. ClaudApter connects it to any pro
 curl -fsSL https://raw.githubusercontent.com/HaianCao/ClaudApter/main/scripts/install.sh | bash
 ```
 
-Requires Python 3.11+ (Windows can install it for you). the official Claude Code CLI is installed if missing. No administrator rights or `sudo`. Run the same command again to update. Details, options and uninstall: [Installation](https://haiancao.github.io/ClaudApter/install.html).
+Requires Python 3.11+ (Windows can install it for you). The official Claude Code CLI is installed if missing. No administrator rights or `sudo`.
+
+## Update
+
+Run the **same install command again**. Your providers and API keys are kept, and the new version is checked before it replaces the current one, so a failed update leaves `claude-ca` working.
+
+## Uninstall
+
+**Windows** (PowerShell):
+
+```powershell
+& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/HaianCao/ClaudApter/main/scripts/uninstall.ps1")))
+```
+
+**Linux / macOS**:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/HaianCao/ClaudApter/main/scripts/uninstall.sh | bash
+```
+
+This removes ClaudApter and its `PATH` entries, not the official Claude Code CLI. Your settings and keys are kept unless you choose to delete them (Windows asks; on Linux/macOS add `-s -- --delete-data` after `bash`). Options: [Installation](https://haiancao.github.io/ClaudApter/install.html).
 
 ## Use
 
