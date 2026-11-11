@@ -85,7 +85,7 @@ Then open a **new** terminal and run `claude-ca`. The setup page opens in your b
 :link: setup-page
 :link-type: doc
 
-Four fields: tested provider, base URL, API key, API type. Everything else is automatic.
+Three fields: base URL, API key, API type. Everything else is automatic.
 :::
 
 :::{grid-item-card} {octicon}`arrow-switch` Any compatible API

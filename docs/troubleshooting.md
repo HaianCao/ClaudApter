@@ -5,7 +5,7 @@
 | `claude-ca` is not found after installing | Open a **new** terminal so the updated `PATH` is used. |
 | "The provider rejected this API key" when saving | Paste the key again (without `Bearer `); check that it is active and has credit. |
 | "This provider only accepts its official CLIs" | Expected for AgentRouter: it runs Direct and has no readable model list; type the model ID. |
-| `401 Unauthorized: unauthorized client detected` when running | The provider accepts only the official Claude Code, which must reach it **directly** with Anthropic Messages. Edit the provider and save it again (or use the AgentRouter preset): setup picks Anthropic Messages and Direct. |
+| `401 Unauthorized: unauthorized client detected` when running | The provider accepts only the official Claude Code, which must reach it **directly** with Anthropic Messages. Edit the provider and save it again: setup picks Anthropic Messages and Direct. |
 | "No model list" / the model list is empty | Type the exact model ID from the provider's website. |
 | "This provider has no … endpoint at this address" or "answered with a web page" | Check the base URL (usually ends in `/v1`) and the **Upstream protocol** field. |
 | Requests fail after a long wait | Open `retry.log` in the cache folder to see the provider's error for each attempt ([Automatic retry](retries.md)). |

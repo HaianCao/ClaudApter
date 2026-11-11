@@ -15,11 +15,10 @@ The page has two steps, top to bottom.
 
 ## 1 · Provider
 
-When no provider is saved yet, the **Add provider** form is already open. Later, choose the active provider from the list, or use **＋ Add**, **Edit selected** and **Delete selected**.
+When no provider is saved yet, the page shows only **＋ Add**: select it to open the form. Later, choose the active provider from the list, or use **＋ Add**, **Edit selected** and **Delete selected**.
 
 | Field | What to enter |
 |---|---|
-| **Start from a tested provider** | Pick a preset to fill in the address and API type, or keep *Custom provider*. A link shows where to get a key. |
 | **Base URL** | The provider's API address, usually ending in `/v1`. Do not add `/messages` or `/chat/completions`. |
 | **API key** | Paste only the key, without `Bearer `. When editing, leave it empty to keep the saved key. |
 | **Upstream protocol** | The API your provider offers: Anthropic Messages (used as is) or Chat Completions or Responses (translated on your computer). |
@@ -34,14 +33,16 @@ You can change any of these under **More settings (optional)**; see [Optional se
 
 ### Tested providers
 
-| Preset | Base URL | Upstream protocol | Connection |
+These providers are tested. Enter these values in the form:
+
+| Provider | Base URL | Upstream protocol | Connection |
 |---|---|---|---|
 | OpenRouter | `https://openrouter.ai/api/v1` | Anthropic Messages | Direct |
 | NVIDIA NIM | `https://integrate.api.nvidia.com/v1` | Chat Completions | Local gateway |
 | TokenHarbor | `https://tokenharbor.ai/v1` | Anthropic Messages | Local gateway |
 | AgentRouter | `https://agentrouter.org` | Anthropic Messages | Direct (official client only) |
 
-AgentRouter accepts only its official CLIs, so it always runs **Direct** and its model list cannot be read: type the model ID yourself. Any other provider with a compatible API works too; choose *Custom provider*.
+AgentRouter accepts only its official CLIs, so it always runs **Direct** and its model list cannot be read: type the model ID yourself. Any other provider with a compatible API works too.
 
 ## 2 · Model
 
