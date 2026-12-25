@@ -122,6 +122,7 @@ def test_gateway_passes_explicit_prefix_and_compatibility_policy(tmp_path, proto
     options = dict(captured["options"])
     # Default [retry]: the gateway retries by error class and logs decisions.
     assert options.pop("retry_policy").enabled and callable(options.pop("retry_log"))
+    assert options.pop("max_body_bytes") == 32 * 1024 * 1024
     assert options == (
         {"upstream_reasoning": "provider_default"}
         if protocol == "messages"

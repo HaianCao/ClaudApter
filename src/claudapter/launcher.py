@@ -253,6 +253,10 @@ def _automatic_reasoning(upstream) -> tuple[str, str | None]:
     return policy, None if output == "reject" else output
 
 
+#: Pictures and PDFs travel inside every request; Anthropic accepts 32 MB as well.
+MAX_REQUEST_BYTES = 32 * 1024 * 1024
+
+
 def _gateway(config: Config, provider: Provider, model: str | None = None):
     try:
         from protoverta.core import Protocol
@@ -268,9 +272,9 @@ def _gateway(config: Config, provider: Provider, model: str | None = None):
             if upstream == Protocol.MESSAGES
             else provider.base_url.rstrip("/")
         )
-        options: dict[str, Any] = (
-            {} if upstream == Protocol.MESSAGES else {"client_profile": "claude", "messages_usage_policy": "deferred"}
-        )
+        options: dict[str, Any] = {"max_body_bytes": MAX_REQUEST_BYTES}
+        if upstream != Protocol.MESSAGES:
+            options.update(client_profile="claude", messages_usage_policy="deferred")
         if model is not None:
             from protoverta.model_snapshot import ModelSnapshot, SnapshotModel
 
