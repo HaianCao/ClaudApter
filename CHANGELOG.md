@@ -17,10 +17,12 @@ All notable changes to ClaudApter are listed here. The format follows
 - **Run Claude Code** now remembers the chosen provider, model and effort. It used to apply to one session unless **Save as default** was selected.
 
 ### Fixed
+- Many models mixed up the results of tools that ran at the same time, for example the contents of two files, without any error. The results are now sent in the order of the calls, in gateway and Direct mode.
 - Z.AI and other Anthropic-compatible providers refused the whole conversation after Claude Code's tool search was used once. Tool search is now off by default for them.
 - When a provider's free allowance for the day is used up, the message appears at once instead of after many silent retries.
 - Conversations with several pictures or a large PDF no longer stop at 8 MB in gateway mode; the limit is now 32 MB.
 - A broken tool call, a repeated call ID or content from another provider no longer blocks a conversation on translated providers, and small provider deviations no longer end an answer.
+- On translated providers, work no longer stops halfway when a model writes a tool call as text, sends an empty answer or forgets a tool's name. The call is carried out, the question is asked again, or the model is told what was wrong. `<think>` sections no longer appear in the answer.
 - Setup and the model list work with providers whose website firewall blocks Python's default name (Cloudflare error 1010); this was reported as a rejected key. A provider that is down, paused, or does not offer the chosen API is now named as such, with its own message.
 - A conversation that outgrew the model's context window stayed stuck, because the provider's error was worded in a way Claude Code does not recognize. Claude Code now compacts it and continues, in Direct mode too.
 - On translated providers Claude Code offered its web search tool although every call failed. The tool is now hidden there; it still works on Anthropic Messages providers that support it.
