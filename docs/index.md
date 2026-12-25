@@ -44,6 +44,16 @@ GitHub
 :::
 ::::
 
+## What is ClaudApter?
+
+Claude Code is a coding agent that works in your terminal. It is built for one API, Anthropic Messages, which most model providers do not offer. ClaudApter starts the official Claude Code and connects it to the provider you choose. If the provider speaks another API, every request and answer is translated on your computer.
+
+```text
+Claude Code  ──▶  ClaudApter on your computer  ──▶  the provider and model you choose
+```
+
+You keep using Claude Code as before: the same commands, tools and project files.
+
 ## Install
 
 
@@ -90,10 +100,10 @@ Two fields: base URL and API key. Everything else is automatic.
 
 :::{grid-item-card} {octicon}`arrow-switch` Any compatible API
 :class-card: la-card
-:link: connections
+:link: providers
 :link-type: doc
 
-Claude Code speaks Anthropic Messages. Providers that speak Chat Completions or Responses are translated on your computer.
+Providers that speak Chat Completions or Responses are translated on your computer.
 :::
 
 :::{grid-item-card} {octicon}`sync` Automatic retries
@@ -136,6 +146,7 @@ A few optional settings on the page, and many more in the configuration file.
 quickstart
 install
 setup-page
+providers
 ```
 
 ```{toctree}

@@ -31,20 +31,7 @@ Select **Save provider**. Setup then:
 
 The few other choices are under **More settings**; see [Optional settings](settings.md). Most people never need to open it.
 
-### Provider addresses
-
-ClaudApter was tested with these providers. Any other provider with a compatible API works too.
-
-| Provider | Base URL |
-|---|---|
-| OpenRouter | `https://openrouter.ai/api/v1` |
-| NVIDIA NIM | `https://integrate.api.nvidia.com/v1` |
-| TokenHarbor | `https://tokenharbor.ai/v1` |
-| AgentRouter | `https://agentrouter.org` |
-| FPT AI Factory | `https://token-api.fpt.ai/v1` |
-
-- **AgentRouter** does not show its model list, so type the model ID yourself. Which models work depends on your key's group; keys in group `core1` have no model for Claude Code.
-- **TokenHarbor**: agree to data sharing on its website before you use the free models.
+The base URLs of well-known providers are listed under [Providers](providers.md).
 
 ## 2. Model
 
@@ -56,7 +43,7 @@ ClaudApter was tested with these providers. Any other provider with a compatible
 | **Run Claude Code** | Save this choice, close the page and start Claude Code in the terminal. |
 | **Save without running** | Only save the choice for the next `claude-ca` launch. |
 
-The model's context window and output limit are taken from the provider's model list when it reports them (OpenRouter and TokenHarbor do; NVIDIA NIM does not). Set them yourself under **More settings** if needed.
+The model's context window and output limit are taken from the provider's model list when the provider reports them. Set them yourself under **More settings** if needed.
 
 ## Other things on the page
 

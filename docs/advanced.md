@@ -20,9 +20,9 @@ External stdio MCP servers can be selected for one launch with `CLAUDE_CA_MCP_CO
 
 ## Subagents
 
-Subagents and background tasks use the model you selected (tested on Claude Code 2.1.308, 2.1.318 and 2.1.319, through native Messages or translated routes), or the **Subagent model** set under [More settings](settings.md). Separate models for the Haiku, Sonnet, Opus and Fable aliases can be set with [`agent_models`](config-file.md#advanced-provider-settings).
+Subagents and background tasks use the model you selected, or the **Subagent model** set under [More settings](settings.md). Separate models for the Haiku, Sonnet, Opus and Fable aliases can be set with [`agent_models`](config-file.md#advanced-provider-settings).
 
-Known capability, effort and budget limits are checked for each requested model. Custom agent definitions and explicit overrides keep Claude Code's precedence. Detached execution and resuming closed children are not covered.
+Known capability, effort and budget limits are checked for each requested model. Custom agent definitions and explicit overrides keep Claude Code's precedence.
 
 ## Diagnostics
 
@@ -42,7 +42,7 @@ Direct:   Claude Code ──Anthropic Messages──▶ local retry relay (127.0
 | Path | Claude Code → Protoverta on your computer → provider | Claude Code → provider (through a small retry relay) |
 | Provider APIs | Anthropic Messages, Chat Completions or Responses (translated) | Anthropic Messages only |
 | Extras | Retries by error class, stream checks, keep-alives, clear errors, `x-api-key` providers | Retries |
-| Choose when | Almost always | The provider accepts only the official client (for example AgentRouter); chosen automatically |
+| Used for | Most providers | Providers that accept only the official client |
 
 Setup chooses the mode for you. To change it, set `execution_mode = "gateway"` or `"direct"` for the provider in the [configuration file](config-file.md). Your API key stays on your computer in both modes: in gateway mode, Claude Code only gets a temporary local token.
 
@@ -60,11 +60,11 @@ Unsupported requests fail with a clear error instead of being silently changed. 
 
 ### Model limits
 
-Claude Code is given `CLAUDE_CODE_MAX_CONTEXT_TOKENS` and `CLAUDE_CODE_MAX_OUTPUT_TOKENS` from the provider's model list when reported (OpenRouter and TokenHarbor do; NVIDIA NIM does not). The output limit is capped at half the context window. Values set under **More settings** always win.
+Claude Code is given `CLAUDE_CODE_MAX_CONTEXT_TOKENS` and `CLAUDE_CODE_MAX_OUTPUT_TOKENS` from the provider's model list when it reports them. The output limit is capped at half the context window. Values set under **More settings** always win.
 
 The launcher also sets `CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK=1` (unless you set it), so Claude Code does not switch a flagged request to a built-in Claude model your provider does not serve.
 
-Tool search is off for every provider except `api.anthropic.com`, because some Anthropic-compatible providers (Z.AI, for example) refuse the whole conversation once it was used. If yours supports it, set the environment variable `ENABLE_TOOL_SEARCH=true` before starting; this saves tokens when you have many MCP tools.
+Tool search is off for every provider except `api.anthropic.com`, because some Anthropic-compatible providers refuse a conversation in which it was used. If yours supports it, set the environment variable `ENABLE_TOOL_SEARCH=true` before starting; this saves tokens when you have many MCP tools.
 
 :::{note}
 Anthropic does not support routing Claude Code to non-Claude models through third-party gateways. A model in a provider's list is not guaranteed to work well with Claude Code.
@@ -95,5 +95,5 @@ python -m sphinx -W -b html docs docs/_build/html
 ```
 
 - Test an unpublished Protoverta build with `-ProtovertaWheel PATH` / `--protoverta-wheel PATH`.
-- Installer smoke tests can pass `-NoPathChanges` / `--no-path-changes`; also redirect `APPDATA` and `LOCALAPPDATA` (or `HOME`) in a disposable shell, because the flag alone does not isolate data paths.
+- To try the installer without changing your system, pass `-NoPathChanges` / `--no-path-changes`; also redirect `APPDATA` and `LOCALAPPDATA` (or `HOME`) to a temporary folder.
 - Details of the Windows installer: [Windows installation](windows-installation.md). Client version policies: [Harness compatibility](harness-compatibility.md).

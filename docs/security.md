@@ -8,6 +8,6 @@
 - **Verified installs.** The installer verifies the SHA-256 of the pinned Protoverta release before installing it.
 - **Claude Code is not modified.** ClaudApter does not edit Claude Code's settings or session transcripts.
 
-`doctor --allow-live` sends small real requests and may cost money. Compatibility is tested with scripted local providers and live checks of the tested providers; other providers and models can behave differently.
+`doctor --allow-live` sends small real requests and may cost money.
 
 Found a vulnerability? See [SECURITY.md](https://github.com/HaianCao/ClaudApter/blob/main/SECURITY.md).
