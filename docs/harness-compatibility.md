@@ -1,3 +1,7 @@
+---
+orphan: true
+---
+
 # Harness compatibility profiles
 
 Translated Chat/Responses routes use `claudapter.harness` to identify the selected

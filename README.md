@@ -58,7 +58,7 @@ This removes ClaudApter and its `PATH` entries, not the official Claude Code CLI
 ## Use
 
 1. Open a **new** terminal and run `claude-ca`. The setup page opens in your browser.
-2. Paste your provider's base URL and API key, and select **Save provider**. Addresses of the tested providers (OpenRouter, NVIDIA NIM, TokenHarbor, AgentRouter): [Tested providers](https://haiancao.github.io/ClaudApter/setup-page.html#tested-providers).
+2. Paste your provider's base URL and API key, and select **Save provider**. Addresses of common providers (OpenRouter, NVIDIA NIM, TokenHarbor, AgentRouter, FPT AI Factory): [Provider addresses](https://haiancao.github.io/ClaudApter/setup-page.html#provider-addresses).
 3. Pick a model and select **Run Claude Code**.
 
 <p align="center"><img src="docs/images/setup-page.png" width="640" alt="ClaudApter setup page"></p>
@@ -78,7 +78,7 @@ claude-ca models -p PROVIDER
 
 | | |
 |---|---|
-| [Setup page](https://haiancao.github.io/ClaudApter/setup-page.html) | Every field, the tested providers, model and effort |
+| [Setup page](https://haiancao.github.io/ClaudApter/setup-page.html) | Every field, provider addresses, model and effort |
 | [Optional settings](https://haiancao.github.io/ClaudApter/settings.html) | Everything under **More settings** |
 | [Commands](https://haiancao.github.io/ClaudApter/commands.html) | All `claude-ca` commands and `doctor` checks |
 | [How it connects](https://haiancao.github.io/ClaudApter/connections.html) | Gateway vs direct, what is translated, model limits |
