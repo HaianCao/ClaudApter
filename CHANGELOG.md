@@ -11,6 +11,7 @@ All notable changes to ClaudApter are listed here. The format follows
 - An `xhigh` or `max` effort now runs as `high`, with a note, on providers that cannot carry more; before, the launch was refused.
 
 ### Fixed
+- When a provider's free allowance for the day is used up, the message appears at once instead of after many silent retries.
 - Conversations with several pictures or a large PDF no longer stop at 8 MB in gateway mode; the limit is now 32 MB.
 - A broken tool call, a repeated call ID or content from another provider no longer blocks a conversation on translated providers, and small provider deviations no longer end an answer.
 - Setup and the model list work with providers whose website firewall blocks Python's default name (Cloudflare error 1010); this was reported as a rejected key. A provider that is down, paused, or does not offer the chosen API is now named as such, with its own message.
