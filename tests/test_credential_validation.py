@@ -48,7 +48,7 @@ def test_invalid_existing_key_fails_preflight_and_discovery_but_setup_can_recove
         monkeypatch.setenv(name, invalid)
     provider = Provider("fixture", "Fixture", "https://example.test/v1", execution_mode=mode)
     config = Config({"fixture": provider}, path=tmp_path / "config.toml")
-    monkeypatch.setattr("claudapter.launcher.shutil.which", lambda _: "claude.exe")
+    monkeypatch.setattr("claudapter.command.shutil.which", lambda _: "claude.exe")
     before = path.read_bytes() if path.exists() else None
     with patch("claudapter.launcher.subprocess.run") as child, patch("claudapter.catalog.request_json") as request:
         with pytest.raises(ClaudapterError, match="control characters"):
@@ -61,3 +61,18 @@ def test_invalid_existing_key_fails_preflight_and_discovery_but_setup_can_recove
     assert public_config(config)["providers"][0]["has_key"] is True
     store_token(config, "fixture", "synthetic-replacement")
     assert get_token(config, "fixture") == "synthetic-replacement"
+
+
+def test_key_files_from_windows_editors_are_read_or_explained(tmp_path, monkeypatch):
+    path = tmp_path / ".env"
+    monkeypatch.setenv("CLAUDE_CA_ENV_FILE", str(path))
+    config = Config(path=tmp_path / "config.toml")
+    path.write_bytes(b"\xef\xbb\xbfFIXTURE_TOKEN=synthetic\r\n")
+    assert get_token(config, "fixture") == "synthetic"
+    path.write_bytes("FIXTURE_TOKEN=synthetic\n".encode("utf-16"))
+    with pytest.raises(ClaudapterError, match="UTF-8"):
+        get_token(config, "fixture")
+    path.write_text("# mine\nsynthetic\n", encoding="utf-8")
+    with pytest.raises(ClaudapterError, match="Line 2") as error:
+        get_token(config, "fixture")
+    assert "synthetic" not in str(error.value)
