@@ -35,9 +35,24 @@ from .launcher import launch, preflight
 from .settings_store import SettingsGuard, atomic_bytes
 from .web_http import SetupHTTPServer as ThreadingHTTPServer
 from .web_http import SetupRequestHandler as BaseHTTPRequestHandler
+from .web_http import render_page
 from .web_security import local_request, token_matches
 
-_HTML = Path(__file__).with_name("web_template.html").read_text(encoding="utf-8")
+#: How the shared page differs between the two launchers.
+_APP = {
+    "command": "claude-ca",
+    "header": "X-Claudapter-Token",
+    "themeKey": "claudapter-theme",
+    "native": "messages",
+    "efforts": ["default", "low", "medium", "high", "xhigh", "max"],
+    "effortDefault": "default",
+    "effortKey": "effort",
+    "choiceKey": "effort",
+    "maxOutput": True,
+    "subagentEffort": False,
+    "subagentsNeedNative": False,
+}
+_HTML = render_page(Path(__file__).with_name("web_template.html"), "ClaudApter", "Claude Code", _APP)
 
 
 def public_config(config: Config) -> dict[str, Any]:
@@ -391,10 +406,10 @@ def serve(config: Config) -> int:
                     display_name = str(body.get("display_name", "")).strip()
                     if not display_name:
                         raise ClaudapterError("Display name is required.")
-                    mode = str(body.get("auth_mode", "bearer"))
+                    old_provider = config.providers.get(provider_id)
+                    mode = str(body.get("auth_mode", old_provider.auth_mode if old_provider else "bearer"))
                     if mode not in {"bearer", "api_key"}:
                         raise ClaudapterError("Choose Bearer token or API key authentication.")
-                    old_provider = config.providers.get(provider_id)
                     default_model = str(body.get("default_model", "")).strip() or (
                         old_provider.default_model if old_provider else ""
                     )
@@ -402,6 +417,18 @@ def serve(config: Config) -> int:
                         body.get("execution_mode", old_provider.execution_mode if old_provider else "gateway")
                     )
                     protocol = str(body.get("protocol", old_provider.protocol if old_provider else "messages"))
+                    if "execution_mode" not in body and protocol != "messages":
+                        execution_mode = "gateway"
+                    if old_provider and execution_mode != "gateway":
+                        # Direct connections cannot carry gateway settings.
+                        old_provider = replace(
+                            old_provider,
+                            gateway_limits={},
+                            gateway_runtime={},
+                            capabilities_file="",
+                            require_verified_capabilities=False,
+                            upstream_reasoning="auto",
+                        )
                     upstream_reasoning = str(
                         body.get("upstream_reasoning", old_provider.upstream_reasoning if old_provider else "auto")
                     )
