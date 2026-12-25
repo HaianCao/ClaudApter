@@ -17,9 +17,10 @@ from pathlib import Path
 
 from .config import Config, Provider, cache_path, claude_base_url
 from .connection_probe import UNREACHABLE, UNREADABLE_MODEL_LIST, USER_AGENT, friendly_http_error
-from .credentials import get_token, validate_token
+from .credentials import get_token
 from .errors import ClaudapterError
 from .http_deadline import Deadline, DeadlineHTTPHandler, DeadlineHTTPSHandler, attach_deadline
+from .key_file import checked_key
 from .settings_store import SettingsGuard, atomic_bytes, user_path
 
 _UNSET = object()
@@ -38,7 +39,7 @@ def _headers(config: Config, provider: Provider, *, token=_UNSET) -> dict[str, s
         token = get_token(config, provider.id)
     if not token:
         raise ClaudapterError(f"No API key is saved for {provider.display_name}.")
-    token = validate_token(token)
+    token = checked_key(token)
     headers = {"accept": "application/json", "User-Agent": USER_AGENT}
     if provider.protocol == "messages":
         headers["anthropic-version"] = "2023-06-01"

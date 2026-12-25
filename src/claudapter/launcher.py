@@ -26,10 +26,11 @@ from .config import (
     validate_capability_settings,
     validate_model_limits,
 )
-from .credentials import get_token, validate_token
+from .credentials import get_token
 from .errors import ClaudapterError
 from .gateway_options import runtime_options, session_options, validate_gateway_limits
 from .harness import cross_protocol_environment, detect_version, schema_supported
+from .key_file import checked_key
 from .mcp import environment_references, load_servers, session_arguments
 from .provider_url import bypass_loopback_proxy
 from .retry_log import RetryLog, show_report
@@ -206,7 +207,7 @@ def build_invocation(
     token = get_token(config, provider.id)
     if not token:
         raise ClaudapterError(f"No API key is saved for {provider.display_name}.")
-    token = validate_token(token)
+    token = checked_key(token)
     if not model.strip():
         raise ClaudapterError("Choose a model or enter its exact model ID.")
     if effort not in EFFORTS:
@@ -335,7 +336,7 @@ def _gateway(config: Config, provider: Provider, model: str | None = None):
         gateway = GatewayConfig(
             upstream,
             base_url,
-            validate_token(get_token(config, provider.id)),
+            checked_key(get_token(config, provider.id)),
             secrets.token_urlsafe(32),
             "x-api-key" if provider.auth_mode == "api_key" else "bearer",
             upstream_reasoning=reasoning_policy,
