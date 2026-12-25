@@ -8,6 +8,7 @@ import subprocess
 import sys
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from .agent_models import agent_environment
 from .command import command_prefix, foreground_child
@@ -179,6 +180,10 @@ def build_invocation(
     # is flagged; provider/gateway model IDs have no such fallback. An explicit
     # user value is respected.
     env.setdefault("CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK", "1")
+    # Tool search puts items into the conversation that only some Anthropic-compatible
+    # providers accept; the others then refuse every later request of the session.
+    if urlsplit(provider.base_url).hostname != "api.anthropic.com":
+        env.setdefault("ENABLE_TOOL_SEARCH", "false")
     env.update(model_limit_environment(session_model_limits(config, provider, model, token)))
     args = [*prefix, "--model", model]
     managed_agents = agent_environment(prefix, provider.agent_models, model)

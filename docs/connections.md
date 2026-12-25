@@ -34,6 +34,8 @@ Claude Code is given `CLAUDE_CODE_MAX_CONTEXT_TOKENS` and `CLAUDE_CODE_MAX_OUTPU
 
 The launcher also sets `CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK=1` (unless you set it), so Claude Code does not switch a flagged request to a built-in Claude model your provider does not serve.
 
+Tool search is off for every provider except `api.anthropic.com`, because some Anthropic-compatible providers (Z.AI, for example) refuse the whole conversation once it was used. If yours supports it, set the environment variable `ENABLE_TOOL_SEARCH=true` before starting; this saves tokens when you have many MCP tools.
+
 :::{note}
 Anthropic does not support routing Claude Code to non-Claude models through third-party gateways. A model in a provider's list is not guaranteed to work well with Claude Code.
 :::
