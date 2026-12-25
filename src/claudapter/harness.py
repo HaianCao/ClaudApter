@@ -11,8 +11,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import TypeGuard
 
-# A cold native CLI start (a large executable scanned by antivirus on first
-# run) can take several seconds; 3 s silently disabled version-gated features.
+# A first start can take several seconds while antivirus software scans the executable. Without a
+# version, settings that depend on it are left out.
 VERSION_PROBE_SECONDS = 15
 _ESSENTIAL = {"PATH", "PATHEXT", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "TEMP", "TMP"}
 
@@ -67,9 +67,8 @@ def _probe(prefix: tuple[str, ...], identity: tuple) -> tuple[int, int, int] | N
         return None
 
 
-# Releases exercised end to end with the launcher (loopback client smoke, tool
-# loops, model picker). Claude Code auto-updates, so newer 2.1.x releases keep
-# the same settings with a visible warning instead of a hard failure.
+# Releases tested end to end with the launcher. Newer ones use the same settings and print a
+# warning, because Claude Code updates by itself.
 VERIFIED_VERSIONS = frozenset({(2, 1, 308), (2, 1, 318), (2, 1, 319)})
 MINIMUM_SCHEMA_VERSION = (2, 1, 308)
 

@@ -9,12 +9,14 @@ import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 
+from .settings_store import user_path
+
 
 def load_servers(value: str | None) -> dict:
     if not value:
         return {}
     try:
-        with Path(value).expanduser().open("rb") as stream:
+        with user_path(value).open("rb") as stream:
             raw = stream.read(65537)
         if len(raw) > 65536:
             raise ValueError

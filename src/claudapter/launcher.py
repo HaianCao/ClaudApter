@@ -7,7 +7,6 @@ import os
 import secrets
 import subprocess
 import sys
-from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -34,6 +33,7 @@ from .harness import cross_protocol_environment, detect_version, schema_supporte
 from .mcp import environment_references, load_servers, session_arguments
 from .provider_url import bypass_loopback_proxy
 from .retry_log import RetryLog, show_report
+from .settings_store import user_path
 
 
 def session_model_limits(config: Config, provider: Provider, model: str, token=None) -> dict:
@@ -232,7 +232,7 @@ def build_invocation(
     if provider.execution_mode == "gateway" and schema_supported(detect_version(prefix)):
         settings["modelPicker"] = _model_picker(config, provider, model, token)
     if cross_protocol:
-        # Scope compatibility settings to this child process, never user files.
+        # These settings apply to this session only; the user's files stay unchanged.
         env.update(cross_protocol_environment(prefix))
         # Translated routes carry low/medium/high only; Claude Code 2.1.319
         # otherwise sends its own default "xhigh". Claude Code clamps every
@@ -319,7 +319,7 @@ def _gateway(config: Config, provider: Provider, model: str | None = None):
         if capabilities_file:
             from protoverta.capabilities import CapabilityRegistry
 
-            path = Path(capabilities_file).expanduser()
+            path = user_path(capabilities_file)
             if not path.is_absolute():
                 path = (config.path or config_path()).resolve().parent / path
             options.update(capabilities=CapabilityRegistry.load(path), require_verified_capabilities=required)
@@ -393,8 +393,8 @@ def launch(config: Config, provider: Provider, model: str, effort: str, extra: l
     def run(args, env):
         try:
             with session_arguments(os.environ.get("CLAUDE_CA_MCP_CONFIG"), env) as options:
-                # Keep a possible [node.exe, cli.js] prefix intact. --model is
-                # our first Claude option, before user passthrough arguments.
+                # The program may be two arguments, node.exe and cli.js. --model is the first option
+                # after them, before the user's own arguments.
                 index = args.index("--model")
                 with foreground_child():
                     return subprocess.run([*args[:index], *options, *args[index:]], env=env, check=False).returncode

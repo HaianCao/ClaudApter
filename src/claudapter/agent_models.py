@@ -51,8 +51,8 @@ def agent_environment(prefix, options, model):
     selected = _model(model)
     managed = {f"ANTHROPIC_DEFAULT_{role.upper()}_MODEL": options.get(role, selected) for role in ROLES}
     managed["CLAUDE_CODE_SUBAGENT_MODEL"] = options.get("default", selected)
-    # Selected explicitly overrides custom agent model definitions. Custom uses
-    # the CLI's normal invocation/frontmatter/default precedence instead.
+    # "selected" overrides the models in agent definitions; "custom" follows Claude Code's own order
+    # of precedence.
     managed["CLAUDE_CODE_SUBAGENT_MODEL_FORCE"] = "1" if policy == "selected" else "0"
     return managed
 

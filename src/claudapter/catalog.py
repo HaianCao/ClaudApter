@@ -5,9 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-import os
 import sys
-import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -22,7 +20,7 @@ from .connection_probe import UNREACHABLE, UNREADABLE_MODEL_LIST, USER_AGENT, fr
 from .credentials import get_token, validate_token
 from .errors import ClaudapterError
 from .http_deadline import Deadline, DeadlineHTTPHandler, DeadlineHTTPSHandler, attach_deadline
-from .settings_store import SettingsGuard
+from .settings_store import SettingsGuard, atomic_bytes, user_path
 
 _UNSET = object()
 
@@ -60,8 +58,8 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 _OPENER = urllib.request.build_opener(_NoRedirect(), DeadlineHTTPHandler(), DeadlineHTTPSHandler())
 
 
-# Catalog documents are shallow. Python 3.14 parses far deeper JSON without
-# RecursionError, so bound nesting explicitly instead of relying on the parser.
+# Model lists are shallow. Python 3.14 parses very deep JSON without an error, so the depth is
+# limited here.
 MAX_JSON_DEPTH = 64
 
 
@@ -135,9 +133,8 @@ def request_json(request: urllib.request.Request, timeout: float = 12, *, budget
         raise ClaudapterError(f"Provider request failed: {type(exc).__name__}.") from None
 
 
-# Token limits that providers report in their model lists. These are the
-# provider's own numbers (OpenRouter and TokenHarbor report them; NVIDIA NIM
-# does not); nothing is estimated. The first positive integer found wins.
+# Fields in which providers report token limits. Nothing is estimated: some providers report none.
+# The first positive integer wins.
 _CONTEXT_FIELDS = (
     "context_window_tokens",
     "context_window",
@@ -251,7 +248,7 @@ def _gateway_models(config, provider, headers=None, budget=None, *, timeout=12):
         )
         policy_file = provider.gateway_runtime.get("catalog_policy_file")
         if policy_file:
-            path = Path(policy_file).expanduser()
+            path = user_path(policy_file)
             if not path.is_absolute():
                 path = (config.path.parent if config.path else Path.cwd()) / path
             policy = CatalogPolicy.load(path, provider.base_url)
@@ -264,9 +261,8 @@ def _gateway_models(config, provider, headers=None, budget=None, *, timeout=12):
                 return _open_catalog(provider, request, timeout=min(timeout, active_budget.remaining()))
 
             request_headers = _headers(config, provider) if headers is None else headers
-            # Skip mode lists every model with a valid ID; malformed optional
-            # metadata such as token limits is dropped, never guessed.
-            # The same prefix the gateway sends requests to: Messages adds /v1.
+            # Every model with a valid ID is listed; unusable details such as token limits are
+            # dropped.
             prefix = _url(provider, "/v1/models").removesuffix("/models")
             items = fetch_catalog(prefix, request_headers, policy, upstream_open=upstream_open)
             _note_skipped(items)
@@ -323,27 +319,15 @@ def store_catalog(config, provider_id, entry):
     path = cache_path(config)
     try:
         with SettingsGuard(path).edit():
-            path.parent.mkdir(parents=True, exist_ok=True)
             try:
                 existing = _decode_json(path.read_text(encoding="utf-8")) if path.exists() else {}
             except ValueError:
-                # Invalid JSON/UTF-8 is disposable cache content. IO failures
-                # still leave this transaction through the outer handler.
+                # A damaged cache is replaced. I/O errors are handled below.
                 existing = {}
             if not isinstance(existing, dict):
                 existing = {}
             existing[provider_id] = entry
-            temporary = None
-            try:
-                with tempfile.NamedTemporaryFile(
-                    "w", encoding="utf-8", dir=path.parent, prefix=".models-", suffix=".tmp", delete=False
-                ) as stream:
-                    temporary = stream.name
-                    json.dump(existing, stream, ensure_ascii=False)
-                os.replace(temporary, path)
-            finally:
-                if temporary and os.path.exists(temporary):
-                    os.unlink(temporary)
+            atomic_bytes(path, json.dumps(existing, ensure_ascii=False).encode("utf-8"))
     except (OSError, ValueError):
         pass  # Catalog caching must never break a successful live discovery.
 
@@ -423,8 +407,7 @@ def cached_models(config: Config, provider: Provider) -> tuple[list[dict[str, st
         ):
             return [], True
         saved_at, now = entry.get("saved_at"), time.time()
-        # The bounded comparison also rejects NaN/infinity and arbitrarily
-        # large JSON integers without a potentially overflowing float cast.
+        # Comparing also rejects NaN, infinity and integers too large for a float.
         if type(saved_at) not in (int, float) or not 0 <= saved_at <= now:
             return entry["models"], True
         return entry["models"], now - saved_at > 86_400

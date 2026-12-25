@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from claudapter import catalog
+from claudapter import catalog, settings_store
 from claudapter.config import Config, Provider
 from claudapter.errors import ClaudapterError
 
@@ -194,7 +194,7 @@ def test_corrupt_cache_replacement_is_atomic_and_cleans_temporary_file(tmp_path,
     original = b"{invalid"
     path.write_bytes(original)
     monkeypatch.setattr(catalog, "cache_path", lambda *args: path)
-    replace = catalog.os.replace
+    replace = settings_store.os.replace
     expected = {provider.id: {"models": []}}
     attempted = []
 
@@ -207,14 +207,15 @@ def test_corrupt_cache_replacement_is_atomic_and_cleans_temporary_file(tmp_path,
             raise PermissionError("synthetic replace failure")
         replace(source, target)
 
-    monkeypatch.setattr(catalog.os, "replace", publish)
+    monkeypatch.setattr(settings_store.os, "replace", publish)
+    monkeypatch.setattr(settings_store.time, "sleep", lambda seconds: None)
     catalog.store_catalog(config, provider.id, {"models": []})
-    assert len(attempted) == 1
+    assert len(set(attempted)) == 1
     if fail_replace:
         assert path.read_bytes() == original
     else:
         assert json.loads(path.read_text(encoding="utf-8")) == expected
-    assert not list(tmp_path.glob(".models-*.tmp"))
+    assert not list(tmp_path.glob(".settings-*"))
 
 
 @pytest.mark.parametrize("raw", INVALID)

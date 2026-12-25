@@ -1,8 +1,7 @@
 """Conservative setup status from local evidence; no discovery or gateway."""
 
-from pathlib import Path
-
 from .config import claude_base_url, config_path
+from .settings_store import user_path
 
 
 def _fallback_status(provider):
@@ -40,7 +39,7 @@ def model_status(config, provider, model):
             if provider.protocol == "messages"
             else provider.base_url.rstrip("/")
         )
-        path = Path(provider.capabilities_file).expanduser()
+        path = user_path(provider.capabilities_file)
         if not path.is_absolute():
             path = (config.path or config_path()).resolve().parent / path
         reasoning = (

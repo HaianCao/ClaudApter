@@ -415,7 +415,7 @@ def serve(config: Config) -> int:
                 else:
                     self._error("Not found", HTTPStatus.NOT_FOUND)
             except TimeoutError:
-                raise  # The outer POST boundary sends the shared 408 contract.
+                raise  # do_POST answers it with 408.
             except (ClaudapterError, OSError) as exc:
                 self._error(exc)
 
