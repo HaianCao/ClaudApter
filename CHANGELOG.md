@@ -22,6 +22,7 @@ All notable changes to ClaudApter are listed here. The format follows
 - Uninstalling on Linux or macOS replaced a linked shell profile with a copy, and removed the rest of the profile if the end marker of the added lines was missing.
 - In Direct mode, an answer cut off halfway is asked for again, and a cancelled request no longer prints a Python error over the screen.
 - `.env` and `config.toml` files saved by Windows editors with a byte order mark are read; other encodings get a clear message.
+- A model the provider has removed is reported at once, with the provider's reason. The session used to hang for ten minutes.
 - Setup prints its address, for terminals that cannot open a browser.
 - When a provider took a request and never answered, Claude Code hung and the turn failed. The request is now sent once more, after two minutes in gateway mode and four in Direct mode.
 - More providers' messages about a used-up free allowance are recognized, and a wait of an hour or more is no longer passed on.
