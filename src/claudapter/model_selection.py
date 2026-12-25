@@ -31,7 +31,7 @@ def model_status(config, provider, model):
     if not model or not provider.capabilities_file:
         return unknown
     try:
-        from protoverta.automatic_reasoning import automatic_reasoning
+        from protoverta.automatic_reasoning import automatic_route_reasoning
         from protoverta.capabilities import CapabilityRegistry
         from protoverta.selection_status import selection_status
 
@@ -44,7 +44,7 @@ def model_status(config, provider, model):
         if not path.is_absolute():
             path = (config.path or config_path()).resolve().parent / path
         reasoning = (
-            automatic_reasoning("messages", provider.protocol, base)[0]
+            automatic_route_reasoning("messages", provider.protocol)[0]
             if provider.upstream_reasoning == "auto"
             else provider.upstream_reasoning
         )

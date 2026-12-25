@@ -33,13 +33,13 @@ function notify(){throw Error('unexpected notification')}
     checks = r"""
 (async()=>{
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(effort.value,'default');assert(effort.disabled);
+  assert.equal(effort.value,'high');assert(!effort.disabled);
   for(const protocol of ['messages','chat','responses']){
     for(const policy of ['auto','provider_default','disabled','openrouter_disabled']){
       p={id:'fixture',protocol,execution_mode:'gateway',upstream_reasoning:policy};state.providers=[p];
-      const off=['disabled','openrouter_disabled'].includes(policy)||(policy==='auto'&&protocol!=='messages');
+      const off=['disabled','openrouter_disabled'].includes(policy);
       for(const value of [...values,'invalid']){
-        const expected=off||value==='invalid'||(protocol!=='messages'&&['max','xhigh'].includes(value))?'default':value;
+        const expected=off||value==='invalid'?'default':protocol!=='messages'&&['max','xhigh'].includes(value)?'high':value;
         effort.value=value;setProviderSaving(false);
         assert.equal(effort.value,expected);assert.equal(effort.disabled,off);
         assert.equal(choice().effort,expected);

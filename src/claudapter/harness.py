@@ -75,35 +75,43 @@ MINIMUM_SCHEMA_VERSION = (2, 1, 308)
 
 
 def schema_supported(version: tuple[int, int, int] | None) -> TypeGuard[tuple[int, int, int]]:
-    """True for verified releases and newer releases of the same 2.1 series."""
-    return version is not None and version[:2] == MINIMUM_SCHEMA_VERSION[:2] and version >= MINIMUM_SCHEMA_VERSION
+    """True for every release since the settings appeared; Claude Code updates itself."""
+    return version is not None and version >= MINIMUM_SCHEMA_VERSION
 
 
 def describe(version: tuple[int, int, int] | None) -> str:
     return "an unknown version" if version is None else ".".join(map(str, version))
 
 
+def newer_release_note(version: tuple[int, int, int]) -> str:
+    """One sentence for every feature, so a launch shows it once."""
+    return (
+        f"Claude Code {describe(version)} is newer than the release ClaudApter was tested with "
+        f"({describe(max(VERIFIED_VERSIONS))}). If something misbehaves, update ClaudApter."
+    )
+
+
 def require_schema(
     version: tuple[int, int, int] | None, feature: str, exception: type[Exception]
 ) -> tuple[int, int, int]:
-    """Allow verified/newer 2.1.x releases (newer ones warn); reject others."""
+    """Allow verified and newer releases (newer ones warn); reject older or unknown ones."""
     if not schema_supported(version):
         raise exception(
-            f"{feature} requires Claude Code {describe(MINIMUM_SCHEMA_VERSION)} or a newer 2.1.x release; found {describe(version)}. Update Claude Code or choose Inherit harness settings."
+            f"{feature} requires Claude Code {describe(MINIMUM_SCHEMA_VERSION)} or newer; found {describe(version)}. Update Claude Code or choose Inherit harness settings."
         )
-    if version not in VERIFIED_VERSIONS:
-        warnings.warn(
-            f"{feature} is verified with Claude Code {', '.join(sorted(map(describe, VERIFIED_VERSIONS)))}; continuing with the same settings on {describe(version)}.",
-            RuntimeWarning,
-            stacklevel=3,
-        )
+    if version > max(VERIFIED_VERSIONS):
+        warnings.warn(newer_release_note(version), RuntimeWarning, stacklevel=3)
     return version
 
 
 def cross_protocol_environment(prefix: list[str]) -> dict[str, str]:
-    if detect_version(prefix) not in VERIFIED_VERSIONS:
+    version = detect_version(prefix)
+    if schema_supported(version):
+        if version > max(VERIFIED_VERSIONS):
+            warnings.warn(newer_release_note(version), RuntimeWarning, stacklevel=2)
+    else:
         warnings.warn(
-            "Claude Code version is not verified for translated routes; retaining conservative compatibility settings. Subagents remain unverified.",
+            f"Claude Code version is not verified for translated providers (found {describe(version)}). Update Claude Code to {describe(MINIMUM_SCHEMA_VERSION)} or newer.",
             RuntimeWarning,
             stacklevel=2,
         )

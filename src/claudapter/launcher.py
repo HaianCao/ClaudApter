@@ -89,6 +89,11 @@ def model_override_notice(provider: Provider, environ=None) -> str | None:
     )
 
 
+def session_effort(provider: Provider, effort: str) -> str:
+    """The effort this session can use; translated routes carry at most ``high``."""
+    return "high" if provider.protocol != "messages" and effort in {"xhigh", "max"} else effort
+
+
 def _retry_timeout_ms(policy) -> int:
     """Claude Code's request timeout must outlast the retry waits (cap 30 min)."""
     waits = min(policy.max_total_seconds, policy.max_retries * policy.delay_seconds * (1 + policy.jitter))
@@ -121,8 +126,7 @@ def build_invocation(
     cross_protocol = provider.protocol != "messages"
     if cross_protocol and provider.execution_mode != "gateway":
         raise ClaudapterError("Chat and Responses providers require gateway mode.")
-    if cross_protocol and effort not in {"default", "low", "medium", "high"}:
-        raise ClaudapterError("Cross-protocol gateway supports default, low, medium and high effort only.")
+    effort = session_effort(provider, effort)
     executable = shutil.which("claude")
     if not executable:
         raise ClaudapterError("Claude Code CLI was not found on PATH. Install it and verify with: claude --version")
@@ -164,6 +168,8 @@ def build_invocation(
         bypass_loopback_proxy(env)
     else:
         env["ANTHROPIC_BASE_URL"] = relay_url or claude_base_url(provider.base_url)
+        if relay_url:
+            bypass_loopback_proxy(env)
         env["ANTHROPIC_AUTH_TOKEN" if provider.auth_mode == "bearer" else "ANTHROPIC_API_KEY"] = token
     policy = retry_policy(config)
     if policy.enabled and policy.max_retries and (relay_url or provider.execution_mode == "gateway"):
@@ -368,6 +374,8 @@ def launch(config: Config, provider: Provider, model: str, effort: str, extra: l
     notice = model_override_notice(provider)
     if notice:
         print(notice, file=sys.stderr)
+    if session_effort(provider, effort) != effort:
+        print(f"Note: {provider.display_name} supports effort up to high here; using high.", file=sys.stderr)
     try:
         if provider.execution_mode == "gateway":
             gateway, gateway_session = _gateway(config, provider, model)

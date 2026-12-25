@@ -57,10 +57,11 @@ def test_cross_protocol_launcher_settings_are_child_only(tmp_path):
             gateway_token="local",
         )
         assert "maxEffortLevel" not in " ".join(native_args)
-        with pytest.raises(ClaudapterError, match="effort"):
-            build_invocation(
-                config, provider, "m", "max", [], gateway_url="http://127.0.0.1:8765", gateway_token="local"
-            )
+        # A higher effort is used at the most this route can carry, not refused.
+        capped, _ = build_invocation(
+            config, provider, "m", "max", [], gateway_url="http://127.0.0.1:8765", gateway_token="local"
+        )
+        assert capped[capped.index("--effort") + 1] == "high"
 
 
 def test_loopback_proxy_bypass_does_not_change_parent_or_direct_mode(tmp_path):

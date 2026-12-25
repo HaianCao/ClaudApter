@@ -15,17 +15,17 @@ The page has two steps, top to bottom.
 
 ## 1 · Provider
 
-When no provider is saved yet, the page shows only **＋ Add**: select it to open the form. Later, choose the active provider from the list, or use **＋ Add**, **Edit selected** and **Delete selected**.
+When no provider is saved yet, the form is already open. Later, choose the active provider from the list, or use **＋ Add**, **Edit selected** and **Delete selected**.
 
 | Field | What to enter |
 |---|---|
 | **Base URL** | The provider's API address, usually ending in `/v1`. Do not add `/messages` or `/chat/completions`. |
 | **API key** | Paste only the key, without `Bearer `. When editing, leave it empty to keep the saved key. |
-| **Upstream protocol** | The API your provider offers: Anthropic Messages (used as is) or Chat Completions or Responses (translated on your computer). |
+| **Provider API** | The API your provider offers: Anthropic Messages (used as is) or Chat Completions or Responses (translated on your computer). |
 
 Select **Save provider**. Setup then:
 
-- derives the provider's name and ID from the address;
+- derives the provider's name and ID from the address (a second provider on the same address gets its own name, such as *OpenRouter 2*);
 - checks the key with a free request (nothing is generated), and tells you if the key is rejected or the address has no such API;
 - picks the authentication (`Authorization: Bearer` or `x-api-key`) and the [connection mode](connections.md) automatically.
 
@@ -35,7 +35,7 @@ You can change any of these under **More settings (optional)**; see [Optional se
 
 These providers are tested. Enter these values in the form:
 
-| Provider | Base URL | Upstream protocol | Connection |
+| Provider | Base URL | Provider API | Connection |
 |---|---|---|---|
 | OpenRouter | `https://openrouter.ai/api/v1` | Anthropic Messages | Direct |
 | NVIDIA NIM | `https://integrate.api.nvidia.com/v1` | Chat Completions | Local gateway |
@@ -49,8 +49,8 @@ AgentRouter accepts only its official CLIs, so it always runs **Direct** and its
 | Control | What it does |
 |---|---|
 | **Model ID** | Start typing to search the provider's model list, or type an exact model ID. |
-| **↻ Refresh models** | Reload the model list from the provider (it is cached for an hour). |
-| **Effort** | Claude Code's effort level: *Model default*, `low`, `medium`, `high`, `xhigh` or `max`. |
+| **↻ Refresh models** | Reload the model list from the provider (this also happens each time you open the page or switch provider). |
+| **Effort** | Claude Code's effort level: *Model default*, `low`, `medium`, `high`, `xhigh` or `max`. Chat Completions and Responses providers carry at most `high`. |
 | **Save as default** | Save provider, model and effort for future `claude-ca` launches. |
 | **Run Claude Code** | Close the page and start Claude Code in the terminal with this selection, for this session only. |
 
@@ -59,5 +59,5 @@ The model's context window and output limit are taken from the provider's model 
 ## Other things on the page
 
 - **Dark mode** toggle in the top-right corner.
-- **Last session diagnostics** at the bottom, when diagnostics are enabled, shows the report of the previous session (no prompts or keys).
+- **Last session diagnostics** at the bottom shows the report of the previous session (no prompts or keys) once you have set a diagnostics directory.
 - The page uses a one-time access token and stops when you run Claude Code or close it with `Ctrl+C` in the terminal.

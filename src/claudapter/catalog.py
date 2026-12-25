@@ -16,6 +16,7 @@ from http.client import HTTPException
 from pathlib import Path
 
 from .config import Config, Provider, cache_path, claude_base_url
+from .connection_probe import UNREACHABLE, UNREADABLE_MODEL_LIST, friendly_http_error
 from .credentials import get_token, validate_token
 from .errors import ClaudapterError
 from .http_deadline import Deadline, DeadlineHTTPHandler, DeadlineHTTPSHandler, attach_deadline
@@ -84,6 +85,21 @@ def _decode_json(raw):
     return value
 
 
+def _open_catalog(provider: Provider, request, *, timeout):
+    """Open a model-list request, turning provider errors into one actionable sentence."""
+    try:
+        return _OPENER.open(request, timeout=timeout)
+    except urllib.error.HTTPError as exc:
+        try:
+            body = exc.read(4096) if exc.fp is not None else b""
+        except (OSError, ValueError):
+            body = b""
+        exc.close()
+        raise ClaudapterError(f"{provider.display_name}: {friendly_http_error(exc.code, body)}") from None
+    except (urllib.error.URLError, OSError, HTTPException):
+        raise ClaudapterError(f"{provider.display_name}: {UNREACHABLE}") from None
+
+
 def request_json(request: urllib.request.Request, timeout: float = 12, *, budget=None) -> dict:
     try:
         if budget is None:
@@ -112,8 +128,6 @@ def request_json(request: urllib.request.Request, timeout: float = 12, *, budget
         except (OSError, ValueError):
             body = b""
         exc.close()
-        from .connection_probe import friendly_http_error
-
         raise ClaudapterError(friendly_http_error(exc.code, body)) from None
     except (urllib.error.URLError, OSError, ValueError, UnicodeError, RecursionError, HTTPException) as exc:
         raise ClaudapterError(f"Provider request failed: {type(exc).__name__}.") from None
@@ -245,12 +259,14 @@ def _gateway_models(config, provider, headers=None, budget=None, *, timeout=12):
 
             def upstream_open(request, *, timeout):
                 attach_deadline(request, active_budget)
-                return _OPENER.open(request, timeout=min(timeout, active_budget.remaining()))
+                return _open_catalog(provider, request, timeout=min(timeout, active_budget.remaining()))
 
             request_headers = _headers(config, provider) if headers is None else headers
             # Skip mode lists every model with a valid ID; malformed optional
             # metadata such as token limits is dropped, never guessed.
-            items = fetch_catalog(provider.base_url, request_headers, policy, upstream_open=upstream_open)
+            # The same prefix the gateway sends requests to: Messages adds /v1.
+            prefix = _url(provider, "/v1/models").removesuffix("/models")
+            items = fetch_catalog(prefix, request_headers, policy, upstream_open=upstream_open)
             _note_skipped(items)
             return [item.as_dict() for item in items]
     except ImportError:
@@ -258,7 +274,7 @@ def _gateway_models(config, provider, headers=None, budget=None, *, timeout=12):
             "Gateway discovery needs the Protoverta component. Run the installer command again to repair it."
         ) from None
     except (ValueError, OSError, TypeError):
-        raise ClaudapterError("Gateway catalog failed validation or exceeded its resource budget.") from None
+        raise ClaudapterError(f"{provider.display_name}: {UNREADABLE_MODEL_LIST}") from None
 
 
 def _direct_models(config, provider, headers, timeout, budget=None):

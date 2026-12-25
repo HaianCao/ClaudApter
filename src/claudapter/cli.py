@@ -2,11 +2,21 @@ from __future__ import annotations
 
 import argparse
 import sys
+import warnings
 
 from .catalog import fetch_models, probe_messages
 from .config import EFFORTS, Config, load
 from .errors import ClaudapterError
 from .launcher import launch
+
+_shown_notes: set[str] = set()
+
+
+def _show_warning(message, category, filename, lineno, file=None, line=None) -> None:
+    """Print a compatibility note once, without Python's file name and source line."""
+    if str(message) not in _shown_notes:
+        _shown_notes.add(str(message))
+        print(f"Note: {message}", file=sys.stderr)
 
 
 def _provider(config: Config, provider_id: str):
@@ -45,6 +55,7 @@ def main(argv: list[str] | None = None) -> int:
     doctor.add_argument("--report", help="Write positive route evidence to a new JSON file")
     sub.add_parser("validate", help="Validate ClaudApter configuration")
     args = parser.parse_args(argv)
+    warnings.showwarning = _show_warning
     try:
         config = load()
         first_run = args.command in (None, "run") and not config.providers and not getattr(args, "provider", None)
@@ -85,7 +96,14 @@ def main(argv: list[str] | None = None) -> int:
         mode = args.command or "run"
         provider_id = getattr(args, "provider", None) or config.default_provider
         provider = _provider(config, provider_id)
-        model = getattr(args, "model", None) or config.default_model or provider.default_model
+        # The default model belongs to the default provider only; another
+        # provider would be asked for a model it does not serve.
+        default_model = config.default_model if provider.id == config.default_provider else ""
+        model = getattr(args, "model", None) or default_model or provider.default_model
+        if not model:
+            raise ClaudapterError(
+                f"No model selected for {provider.display_name}. Add -m MODEL or run claude-ca setup."
+            )
         effort = getattr(args, "effort", None) or config.default_effort
         extra = getattr(args, "args", [])
         if extra and extra[0] == "--":

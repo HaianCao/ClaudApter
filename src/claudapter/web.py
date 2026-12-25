@@ -5,6 +5,7 @@ import json
 import secrets
 import threading
 import webbrowser
+from dataclasses import replace
 from http import HTTPStatus
 from pathlib import Path
 from typing import Any
@@ -329,7 +330,9 @@ def serve(config: Config) -> int:
                     current = config.providers.get(provider.id)
                     if (
                         requested_run is not None
-                        or current != provider
+                        or current is None
+                        # Choosing a default model does not affect the model list.
+                        or replace(current, default_model=provider.default_model) != provider
                         or _identity(config, current) != identity
                         or (entries and entries[0]["identity"] != identity)
                     ):
@@ -416,8 +419,9 @@ def serve(config: Config) -> int:
                         raise ClaudapterError("Choose a model and valid effort level.")
                     updated = copy.deepcopy(config)
                     updated.default_provider, updated.default_model, updated.default_effort = provider.id, model, effort
-                    save(updated)
-                    config.default_provider, config.default_model, config.default_effort = provider.id, model, effort
+                    # Also used by `-p` when another provider is the default.
+                    updated.providers[provider.id].default_model = model
+                    persist_provider_change(config, updated, provider.id, None)
                     self._json(public_config(config))
                     return
                 if path == "/api/run":

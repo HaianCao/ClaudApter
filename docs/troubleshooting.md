@@ -7,7 +7,7 @@
 | "This provider only accepts its official CLIs" | Expected for AgentRouter: it runs Direct and has no readable model list; type the model ID. |
 | `401 Unauthorized: unauthorized client detected` when running | The provider accepts only the official Claude Code, which must reach it **directly** with Anthropic Messages. Edit the provider and save it again: setup picks Anthropic Messages and Direct. |
 | "No model list" / the model list is empty | Type the exact model ID from the provider's website. |
-| "This provider has no … endpoint at this address" or "answered with a web page" | Check the base URL (usually ends in `/v1`) and the **Upstream protocol** field. |
+| "This provider has no … endpoint at this address" or "answered with a web page" | Check the base URL (usually ends in `/v1`) and the **Provider API** field. |
 | Requests fail after a long wait | Open `retry.log` in the cache folder to see the provider's error for each attempt ([Automatic retry](retries.md)). |
 | "Protoverta component is missing or broken" | Run the installer command again; it repairs the installation and keeps your settings. |
 | Behind a company proxy | Set `HTTPS_PROXY` (and `NO_PROXY` for local addresses); the local gateway is reached directly. |
