@@ -88,14 +88,9 @@ claude-ca models -p PROVIDER
 | [Troubleshooting](https://haiancao.github.io/ClaudApter/troubleshooting.html) | Common errors and fixes |
 | [Privacy and security](https://haiancao.github.io/ClaudApter/security.html) | Where keys live and what runs locally |
 
-## For contributors
+## Contributing
 
-```bash
-python -m pip install -e ".[test]"
-python -m pytest
-```
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) and [Advanced](https://haiancao.github.io/ClaudApter/advanced.html#for-contributors).
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the setup and checks, and [SECURITY.md](SECURITY.md) to report a security issue.
 
 ## License
 

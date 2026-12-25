@@ -1,49 +1,25 @@
-# ClaudApter user config example. Do not put API keys in this file.
+# Example configuration for ClaudApter. The setup page writes this file for you.
+# All settings: https://haiancao.github.io/ClaudApter/config-file.html
+# API keys do not belong here; they are read from .env or the environment.
 schema_version = 1
 
 [defaults]
 provider = "example"
-model = "claude-model-id"
+model = "MODEL_ID"
 effort = "default"
 
-# Optional. Retry failed provider requests by error class (all keys optional).
-# Gateway mode: Protoverta retries; direct mode: a local relay does.
 [retry]
-enabled = true
 max_retries = 10
 delay_seconds = 60
-jitter = 0.2
-max_total_seconds = 1800
-# Default retried classes: rate_limit, overloaded, server, network,
-# stream_interrupted, backend_mismatch, unknown. Add or remove classes:
-retry_classes = []
-no_retry_classes = []
 
 [[providers]]
 id = "example"
-display_name = "Example Gateway"
-base_url = "https://gateway.example.com/v1"
-auth_mode = "bearer" # bearer or api_key
-default_model = "claude-model-id"
-protocol = "messages" # messages, chat or responses; non-Messages requires gateway
-execution_mode = "direct" # direct or gateway
-upstream_reasoning = "auto" # Automatic route compatibility; native Messages unchanged.
-# New setup providers default to selected; omitted on older configs means inherit.
-# Selected forces subagents/auxiliary aliases to the model chosen at launch.
+display_name = "Example"
+base_url = "https://provider.example/v1"
+protocol = "messages"         # messages, chat or responses
+execution_mode = "gateway"     # or "direct"
+auth_mode = "bearer"           # or "api_key"
+default_model = "MODEL_ID"
 # agent_models = { policy = "selected" }
-# Custom keeps normal agent-definition precedence; blank roles use the launch model.
-# agent_models = { policy = "custom", default = "provider/worker", haiku = "provider/fast" }
-# Optional capability checks require execution_mode = "gateway".
-# capabilities_file = "capabilities.json" # relative to this config file
-# require_verified_capabilities = true
-# Optional runtime overrides also require gateway mode; omitted values use defaults.
-# gateway_limits = { total_timeout = 600, progress_timeout = 120, max_stream_bytes = 33554432 }
-
-# A translated provider uses the exact API prefix, including its version.
-# [[providers]]
-# id = "chat_provider"
-# display_name = "Chat Provider"
-# base_url = "https://provider.example/v1"
-# protocol = "chat"
-# execution_mode = "gateway"
-# auth_mode = "bearer"
+# agent_models = { policy = "custom", default = "MODEL_ID", haiku = "SMALL_MODEL_ID" }
+# gateway_limits = { total_timeout = 600 }
