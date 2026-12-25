@@ -20,16 +20,13 @@ External stdio MCP servers can be selected for one launch with `CLAUDE_CA_MCP_CO
 
 ## Subagents
 
-Choose the **Agent model policy** under [Optional settings](settings.md#agent-models):
-
-- *Use selected model at launch* — subagents use the model you selected (tested on Claude Code 2.1.308, 2.1.318 and 2.1.319, through native Messages or translated routes);
-- *Custom models* — exact model IDs on the same provider for the default, Haiku, Sonnet, Opus and Fable slots.
+Subagents and background tasks use the model you selected (tested on Claude Code 2.1.308, 2.1.318 and 2.1.319, through native Messages or translated routes), or the **Subagent model** set under [More settings](settings.md). Separate models for the Haiku, Sonnet, Opus and Fable aliases can be set with [`agent_models`](config-file.md#advanced-provider-settings).
 
 Known capability, effort and budget limits are checked for each requested model. Custom agent definitions and explicit overrides keep Claude Code's precedence. Detached execution and resuming closed children are not covered.
 
 ## Diagnostics
 
-Set **Local diagnostics directory** under [More settings → Provider profiles, shared quota and retries](settings.md#provider-profiles-shared-quota-and-retries) to record per-session diagnostics. Diagnostics never include prompts or keys; reopen setup and select **Last session diagnostics** to view the last report. For route checks against the real provider, see [`doctor`](commands.md#checking-a-provider-doctor).
+Set [`diagnostics_dir`](config-file.md#gateway-runtime) to record per-session diagnostics. Diagnostics never include prompts or keys; reopen setup and open **Recorded sessions** to view the last report. For route checks against the real provider, see [`doctor`](commands.md#checking-a-provider-doctor).
 
 ## For contributors
 

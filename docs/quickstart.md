@@ -41,23 +41,18 @@ Open a **new** terminal (so the updated `PATH` is used) and run:
 claude-ca
 ```
 
-Your browser opens the setup page. In **1 · Provider**:
+Your browser opens the setup page. In **1. Provider**:
 
 1. Paste your provider's **Base URL** and **API key**. The addresses of the tested providers are listed under [Tested providers](setup-page.md#tested-providers).
-2. Leave **Provider API** on *Automatic*.
-3. Select **Save provider**. Setup finds the API your provider offers and checks the key for free; nothing is generated.
+2. Select **Save provider**. Setup finds the API your provider offers and checks the key for free; nothing is generated.
 
 ```{image} images/setup-page.png
-:alt: The ClaudApter setup page with the Add provider form open
+:alt: The ClaudApter setup page
 :class: la-shot
 ```
 
 ## 3. Pick a model and run
 
-In **2 · Model**, start typing to search the provider's models (or type the exact model ID), choose the Effort, then select **Run Claude Code**. The page closes and Claude Code starts in the terminal.
+In **2. Model**, start typing to search the provider's models (or type the exact model ID), choose the reasoning effort, then select **Run Claude Code**. The page closes and Claude Code starts in the terminal.
 
-Next time just run `claude-ca` in any project folder: it starts with your saved provider and model. Run `claude-ca setup` to change them.
-
-:::{tip}
-Select **Save as default** to keep the model and effort for future launches. **Run Claude Code** alone uses them for this session only.
-:::
+Your choice is remembered: next time just run `claude-ca` in any project folder. Run `claude-ca setup` to change it.

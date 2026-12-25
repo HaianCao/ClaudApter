@@ -37,7 +37,7 @@ Requires Python 3.11+ (Windows can install it for you). The official Claude Code
 
 ## Update
 
-Run the **same install command again**. Your providers and API keys are kept, and the new version is checked before it replaces the current one, so a failed update leaves `claude-ca` working.
+`claude-ca` tells you at start when a new version is out and asks whether to update. You can also run the **same install command again**. Your providers and API keys are kept, and the new version is checked before it replaces the current one, so a failed update leaves `claude-ca` working.
 
 ## Uninstall
 
@@ -58,7 +58,7 @@ This removes ClaudApter and its `PATH` entries, not the official Claude Code CLI
 ## Use
 
 1. Open a **new** terminal and run `claude-ca`. The setup page opens in your browser.
-2. Select **＋ Add**, paste your provider's base URL and API key, choose the API type, and select **Save provider**. Addresses of the tested providers (OpenRouter, NVIDIA NIM, TokenHarbor, AgentRouter): [Tested providers](https://haiancao.github.io/ClaudApter/setup-page.html#tested-providers).
+2. Paste your provider's base URL and API key, and select **Save provider**. Addresses of the tested providers (OpenRouter, NVIDIA NIM, TokenHarbor, AgentRouter): [Tested providers](https://haiancao.github.io/ClaudApter/setup-page.html#tested-providers).
 3. Pick a model and select **Run Claude Code**.
 
 <p align="center"><img src="docs/images/setup-page.png" width="640" alt="ClaudApter setup page"></p>

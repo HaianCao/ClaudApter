@@ -10,7 +10,7 @@
 | `403 Please confirm free-model data sharing` | TokenHarbor wants your consent on its website before its free models work. The key is fine. |
 | "The provider is not working right now" when saving | The provider is down or paused. Its own message follows; try again later. |
 | "No model list" / the model list is empty | Type the exact model ID from the provider's website. |
-| "No supported API was found at this address", "This provider has no … endpoint" or "answered with a web page" | Check the base URL in the provider's documentation (it usually ends in `/v1`) and set **Provider API** to *Automatic*. |
+| "No supported API was found at this address", "This provider has no … endpoint" or "answered with a web page" | Check the base URL in the provider's documentation (it usually ends in `/v1`) and set **API type** to *Automatic*. |
 | "This provider does not support: …" after a session | Nothing to do. The provider refused optional parts of the requests, so they were left out ([Automatic adaptation](connections.md#automatic-adaptation)). |
 | "The provider did not complete … requests" after a session | The line below it says what to do. The full list is in `retry.log`. |
 | Requests fail after a long wait | Open `retry.log` in the cache folder to see the provider's error for each attempt ([Automatic retry](retries.md)). |
