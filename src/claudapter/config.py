@@ -231,7 +231,8 @@ def load(path: Path | None = None) -> Config:
     if not path.exists():
         return Config(path=path)
     try:
-        raw = tomllib.loads(path.read_text(encoding="utf-8"))
+        # Editors on Windows may put a byte order mark in front.
+        raw = tomllib.loads(path.read_text(encoding="utf-8-sig"))
         if type(raw.get("schema_version")) is not int or raw["schema_version"] != 1:
             raise ClaudapterError("Unsupported config schema version.")
         defaults = raw.get("defaults", {})
@@ -262,7 +263,9 @@ def load(path: Path | None = None) -> Config:
         )
         validate(config)
         return config
-    except (OSError, UnicodeError, tomllib.TOMLDecodeError, TypeError, KeyError, ValueError) as exc:
+    except UnicodeDecodeError as exc:
+        raise ClaudapterError(f"{path} is not UTF-8 text. Save it as UTF-8 in your editor.") from exc
+    except (OSError, tomllib.TOMLDecodeError, TypeError, KeyError, ValueError) as exc:
         raise ClaudapterError(f"Cannot load config: {exc}") from exc
 
 
