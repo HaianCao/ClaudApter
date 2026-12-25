@@ -7,6 +7,9 @@ import os
 import secrets
 import subprocess
 import sys
+import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -212,6 +215,29 @@ def _with_user_settings(settings: dict[str, Any], extra: list[str]) -> tuple[dic
     return _merged(theirs, settings), [*extra[:start], *extra[end:]]
 
 
+@contextmanager
+def _joined_settings(args: list[str], extra: list[str]) -> Iterator[list[str]]:
+    """The command line with one settings value for the launcher and the user.
+
+    The joined value goes through a private file: the user's settings may hold
+    keys, which other programs could read from the command line.
+    """
+    own = args[: len(args) - len(extra)]
+    if "--settings" not in own:
+        yield args
+        return
+    place = own.index("--settings") + 1
+    settings, rest = _with_user_settings(json.loads(own[place]), extra)
+    if rest == extra:
+        yield args
+        return
+    with tempfile.TemporaryDirectory(prefix="claudapter-settings-") as folder:
+        path = os.path.join(folder, "settings.json")
+        with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as stream:
+            json.dump(settings, stream)
+        yield [*own[:place], path, *own[place + 1 :], *rest]
+
+
 def build_invocation(
     config: Config,
     provider: Provider,
@@ -276,7 +302,6 @@ def build_invocation(
     if cross_protocol or provider.upstream_reasoning not in ("auto", "provider_default"):
         env.update({"MAX_THINKING_TOKENS": "0", "CLAUDE_CODE_DISABLE_ADAPTIVE_THINKING": "1"})
         settings["alwaysThinkingEnabled"] = False
-    settings, extra = _with_user_settings(settings, extra)
     if settings:
         args += ["--settings", json.dumps(settings)]
     if effort != "default":
@@ -425,12 +450,17 @@ def preflight(config: Config, provider: Provider, model: str, effort: str) -> No
 def launch(config: Config, provider: Provider, model: str, effort: str, extra: list[str], mode: str = "run") -> int:
     def run(args, env):
         try:
-            with session_arguments(os.environ.get("CLAUDE_CA_MCP_CONFIG"), env) as options:
+            with (
+                session_arguments(os.environ.get("CLAUDE_CA_MCP_CONFIG"), env) as options,
+                _joined_settings(args, extra) as command,
+            ):
                 # The program may be two arguments, node.exe and cli.js. --model is the first option
                 # after them, before the user's own arguments.
-                index = args.index("--model")
+                index = command.index("--model")
                 with foreground_child():
-                    return subprocess.run([*args[:index], *options, *args[index:]], env=env, check=False).returncode
+                    return subprocess.run(
+                        [*command[:index], *options, *command[index:]], env=env, check=False
+                    ).returncode
         except ValueError as exc:
             raise ClaudapterError(str(exc)) from None
 
