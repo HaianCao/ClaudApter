@@ -69,7 +69,7 @@ def test_setup_status_uses_exact_route_and_keeps_missing_evidence_unknown(tmp_pa
 
 
 def test_picker_is_session_scoped_and_does_not_fake_claude_capabilities(tmp_path, monkeypatch):
-    from claudapter import agent_models, catalog, harness, launcher
+    from claudapter import agent_models, launcher
 
     provider = Provider(
         "p",
@@ -83,10 +83,10 @@ def test_picker_is_session_scoped_and_does_not_fake_claude_capabilities(tmp_path
     monkeypatch.setattr(launcher.shutil, "which", lambda _: "claude.exe")
     monkeypatch.setattr(launcher, "command_prefix", lambda *_: ["claude.exe"])
     monkeypatch.setattr(launcher, "get_token", lambda *_: "synthetic")
-    monkeypatch.setattr(harness, "detect_version", lambda _: (2, 1, 308))
+    monkeypatch.setattr(launcher, "detect_version", lambda _: (2, 1, 308))
     monkeypatch.setattr(agent_models, "detect_version", lambda _: (2, 1, 308))
     monkeypatch.setattr(
-        catalog, "cached_model_names", lambda *_args, **_kwargs: {"main": "Friendly", "worker": "Worker"}
+        launcher, "cached_model_names", lambda *_args, **_kwargs: {"main": "Friendly", "worker": "Worker"}
     )
     args, _ = launcher.build_invocation(
         config, provider, "main", "default", [], gateway_url="http://127.0.0.1:1", gateway_token="local"

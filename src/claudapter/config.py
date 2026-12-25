@@ -1,3 +1,5 @@
+"""ClaudApter's ``config.toml``: its data classes, checks, loading and saving."""
+
 from __future__ import annotations
 
 import os

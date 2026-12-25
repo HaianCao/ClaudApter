@@ -1,3 +1,5 @@
+"""The ``claude-ca`` command."""
+
 from __future__ import annotations
 
 import argparse
@@ -30,7 +32,7 @@ def _provider(config: Config, provider_id: str):
 _UPDATES = App("ClaudApter", "claude-ca", "CLAUDE_CA_NO_UPDATE_CHECK", "-SkipClaudeInstall")
 
 
-def main(argv: list[str] | None = None) -> int:
+def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="claude-ca", description="ClaudApter — configure providers and launch Claude Code"
     )
@@ -58,7 +60,45 @@ def main(argv: list[str] | None = None) -> int:
     )
     doctor.add_argument("--report", help="Write positive route evidence to a new JSON file")
     sub.add_parser("validate", help="Validate ClaudApter configuration")
-    args = parser.parse_args(argv)
+    return parser
+
+
+def _doctor(config: Config, args: argparse.Namespace) -> int:
+    provider = _provider(config, args.provider)
+    if provider.execution_mode == "gateway" or args.check or args.report:
+        from .route_doctor import route_doctor
+
+        checks = route_doctor(
+            config, provider, args.model, allow_live=args.allow_live, checks=args.check, report=args.report
+        )
+        for item in checks:
+            print(f"{item['case']}: {item['outcome']} ({item['requests']} requests, {item['duration_ms']} ms)")
+        return 0 if all(item["passed"] for item in checks) else 1
+    probe_messages(config, provider, args.model)
+    print("Messages probe passed. Streaming and tool calls are not yet verified.")
+    return 0
+
+
+def _run(config: Config, args: argparse.Namespace) -> int:
+    """Start Claude Code with the chosen or default provider and model."""
+    mode = args.command or "run"
+    provider_id = getattr(args, "provider", None) or config.default_provider
+    provider = _provider(config, provider_id)
+    # The default model belongs to the default provider only; another
+    # provider would be asked for a model it does not serve.
+    default_model = config.default_model if provider.id == config.default_provider else ""
+    model = getattr(args, "model", None) or default_model or provider.default_model
+    if not model:
+        raise ClaudapterError(f"No model selected for {provider.display_name}. Add -m MODEL or run claude-ca setup.")
+    effort = getattr(args, "effort", None) or config.default_effort
+    extra = getattr(args, "args", [])
+    if extra and extra[0] == "--":
+        extra = extra[1:]
+    return launch(config, provider, model, effort, extra, mode)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
     warnings.showwarning = _show_warning
     try:
         if args.command != "validate":
@@ -93,35 +133,8 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"{item['id']}\t{item['display_name']}")
             return 0
         if args.command == "doctor":
-            provider = _provider(config, args.provider)
-            if provider.execution_mode == "gateway" or args.check or args.report:
-                from .route_doctor import route_doctor
-
-                checks = route_doctor(
-                    config, provider, args.model, allow_live=args.allow_live, checks=args.check, report=args.report
-                )
-                for item in checks:
-                    print(f"{item['case']}: {item['outcome']} ({item['requests']} requests, {item['duration_ms']} ms)")
-                return 0 if all(item["passed"] for item in checks) else 1
-            probe_messages(config, provider, args.model)
-            print("Messages probe passed. Streaming and tool calls are not yet verified.")
-            return 0
-        mode = args.command or "run"
-        provider_id = getattr(args, "provider", None) or config.default_provider
-        provider = _provider(config, provider_id)
-        # The default model belongs to the default provider only; another
-        # provider would be asked for a model it does not serve.
-        default_model = config.default_model if provider.id == config.default_provider else ""
-        model = getattr(args, "model", None) or default_model or provider.default_model
-        if not model:
-            raise ClaudapterError(
-                f"No model selected for {provider.display_name}. Add -m MODEL or run claude-ca setup."
-            )
-        effort = getattr(args, "effort", None) or config.default_effort
-        extra = getattr(args, "args", [])
-        if extra and extra[0] == "--":
-            extra = extra[1:]
-        return launch(config, provider, model, effort, extra, mode)
+            return _doctor(config, args)
+        return _run(config, args)
     except ClaudapterError as exc:
         print(f"claude-ca: {exc}", file=sys.stderr)
         return 1

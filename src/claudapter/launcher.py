@@ -1,3 +1,5 @@
+"""Start Claude Code with a provider, directly or through the local gateway."""
+
 from __future__ import annotations
 
 import json
@@ -11,6 +13,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from .agent_models import agent_environment
+from .catalog import cached_model_names
 from .command import command_prefix, foreground_child
 from .config import (
     EFFORTS,
@@ -28,7 +31,7 @@ from .config import (
 from .credentials import get_token, validate_token
 from .errors import ClaudapterError
 from .gateway_options import runtime_options, session_options, validate_gateway_limits
-from .harness import cross_protocol_environment
+from .harness import cross_protocol_environment, detect_version, schema_supported
 from .mcp import environment_references, load_servers, session_arguments
 from .provider_url import bypass_loopback_proxy
 from .retry_log import RetryLog, show_report
@@ -102,6 +105,82 @@ def _retry_timeout_ms(policy) -> int:
     return int(min((waits + 600) * 1000, 1_800_000))
 
 
+#: Settings of the user's own Claude Code account or cloud, which would win over the provider.
+_INHERITED_SETTINGS = (
+    "ANTHROPIC_BASE_URL",
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "ANTHROPIC_CUSTOM_HEADERS",
+    "ANTHROPIC_MODEL",
+    "ANTHROPIC_DEFAULT_MODEL",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "CLAUDE_CODE_SETUP_TOKEN",
+    "CLAUDE_CODE_EFFORT_LEVEL",
+    "CLAUDE_CODE_USE_BEDROCK",
+    "CLAUDE_CODE_USE_VERTEX",
+    "CLAUDE_CODE_USE_FOUNDRY",
+    "CLAUDE_CODE_USE_AWS",
+)
+
+
+def _check_provider(provider: Provider) -> None:
+    """Refuse settings the connection cannot carry."""
+    validate_capability_settings(
+        provider.capabilities_file, provider.require_verified_capabilities, provider.execution_mode
+    )
+    if provider.upstream_reasoning not in ("auto", "provider_default", "disabled", "openrouter_disabled") or (
+        provider.execution_mode != "gateway" and provider.upstream_reasoning not in ("auto", "provider_default")
+    ):
+        raise ClaudapterError("An explicit upstream reasoning policy requires gateway mode.")
+    if provider.execution_mode not in {"direct", "gateway"}:
+        raise ClaudapterError("Unsupported execution mode.")
+    if provider.protocol not in {"messages", "chat", "responses"}:
+        raise ClaudapterError("Unsupported provider protocol.")
+    if provider.protocol != "messages" and provider.execution_mode != "gateway":
+        raise ClaudapterError("Chat and Responses providers require gateway mode.")
+
+
+def _child_environment(
+    provider: Provider, token: str, gateway_url: str | None, gateway_token: str | None, relay_url: str | None
+) -> dict[str, str]:
+    """Claude Code's environment: where it connects and with which key."""
+    env = os.environ.copy()
+    for name in _INHERITED_SETTINGS:
+        env.pop(name, None)
+    if provider.execution_mode == "gateway":
+        if not gateway_url or not gateway_token:
+            raise ClaudapterError("Gateway mode requires a running local Protoverta gateway.")
+        env.pop(secret_var(provider.id), None)
+        env["ANTHROPIC_BASE_URL"] = gateway_url
+        env["ANTHROPIC_AUTH_TOKEN"] = gateway_token
+        bypass_loopback_proxy(env)
+    else:
+        env["ANTHROPIC_BASE_URL"] = relay_url or claude_base_url(provider.base_url)
+        if relay_url:
+            bypass_loopback_proxy(env)
+        env["ANTHROPIC_AUTH_TOKEN" if provider.auth_mode == "bearer" else "ANTHROPIC_API_KEY"] = token
+    return env
+
+
+def _model_picker(config: Config, provider: Provider, model: str, token: str) -> dict[str, Any]:
+    """Offer only this session's models in Claude Code's ``/model`` menu."""
+    identifiers = tuple(
+        dict.fromkeys((model,) + tuple(value for key, value in provider.agent_models.items() if key != "policy"))
+    )
+    names = cached_model_names(config, provider, identifiers, token=token)
+    return {
+        "replaceBuiltInOptions": True,
+        "options": [
+            {
+                "model": mid,
+                "label": names.get(mid, mid),
+                "description": "Session model; capabilities are checked separately.",
+            }
+            for mid in identifiers
+        ],
+    }
+
+
 def build_invocation(
     config: Config,
     provider: Provider,
@@ -114,20 +193,9 @@ def build_invocation(
     gateway_token: str | None = None,
     relay_url: str | None = None,
 ) -> tuple[list[str], dict[str, str]]:
-    validate_capability_settings(
-        provider.capabilities_file, provider.require_verified_capabilities, provider.execution_mode
-    )
-    if provider.upstream_reasoning not in ("auto", "provider_default", "disabled", "openrouter_disabled") or (
-        provider.execution_mode != "gateway" and provider.upstream_reasoning not in ("auto", "provider_default")
-    ):
-        raise ClaudapterError("An explicit upstream reasoning policy requires gateway mode.")
-    if provider.execution_mode not in {"direct", "gateway"}:
-        raise ClaudapterError("Unsupported execution mode.")
-    if provider.protocol not in {"messages", "chat", "responses"}:
-        raise ClaudapterError("Unsupported provider protocol.")
+    """The command line and environment that start Claude Code with this provider."""
+    _check_provider(provider)
     cross_protocol = provider.protocol != "messages"
-    if cross_protocol and provider.execution_mode != "gateway":
-        raise ClaudapterError("Chat and Responses providers require gateway mode.")
     effort = session_effort(provider, effort)
     executable = shutil.which("claude")
     if not executable:
@@ -144,35 +212,7 @@ def build_invocation(
         raise ClaudapterError("Choose a model or enter its exact model ID.")
     if effort not in EFFORTS:
         raise ClaudapterError("Invalid effort level.")
-    env = os.environ.copy()
-    for name in (
-        "ANTHROPIC_BASE_URL",
-        "ANTHROPIC_API_KEY",
-        "ANTHROPIC_AUTH_TOKEN",
-        "ANTHROPIC_CUSTOM_HEADERS",
-        "ANTHROPIC_MODEL",
-        "ANTHROPIC_DEFAULT_MODEL",
-        "CLAUDE_CODE_OAUTH_TOKEN",
-        "CLAUDE_CODE_SETUP_TOKEN",
-        "CLAUDE_CODE_EFFORT_LEVEL",
-        "CLAUDE_CODE_USE_BEDROCK",
-        "CLAUDE_CODE_USE_VERTEX",
-        "CLAUDE_CODE_USE_FOUNDRY",
-        "CLAUDE_CODE_USE_AWS",
-    ):
-        env.pop(name, None)
-    if provider.execution_mode == "gateway":
-        if not gateway_url or not gateway_token:
-            raise ClaudapterError("Gateway mode requires a running local Protoverta gateway.")
-        env.pop(secret_var(provider.id), None)
-        env["ANTHROPIC_BASE_URL"] = gateway_url
-        env["ANTHROPIC_AUTH_TOKEN"] = gateway_token
-        bypass_loopback_proxy(env)
-    else:
-        env["ANTHROPIC_BASE_URL"] = relay_url or claude_base_url(provider.base_url)
-        if relay_url:
-            bypass_loopback_proxy(env)
-        env["ANTHROPIC_AUTH_TOKEN" if provider.auth_mode == "bearer" else "ANTHROPIC_API_KEY"] = token
+    env = _child_environment(provider, token, gateway_url, gateway_token, relay_url)
     policy = retry_policy(config)
     if policy.enabled and policy.max_retries and (relay_url or provider.execution_mode == "gateway"):
         # An explicit user value is respected.
@@ -190,29 +230,8 @@ def build_invocation(
     managed_agents = agent_environment(prefix, provider.agent_models, model)
     env.update(managed_agents)
     settings = {"env": managed_agents} if managed_agents else {}
-    if provider.execution_mode == "gateway":
-        from .harness import detect_version, schema_supported
-
-        if schema_supported(detect_version(prefix)):
-            from .catalog import cached_model_names
-
-            identifiers = tuple(
-                dict.fromkeys(
-                    (model,) + tuple(value for key, value in provider.agent_models.items() if key != "policy")
-                )
-            )
-            names = cached_model_names(config, provider, identifiers, token=token)
-            settings["modelPicker"] = {
-                "replaceBuiltInOptions": True,
-                "options": [
-                    {
-                        "model": mid,
-                        "label": names.get(mid, mid),
-                        "description": "Session model; capabilities are checked separately.",
-                    }
-                    for mid in identifiers
-                ],
-            }
+    if provider.execution_mode == "gateway" and schema_supported(detect_version(prefix)):
+        settings["modelPicker"] = _model_picker(config, provider, model, token)
     if cross_protocol:
         # Scope compatibility settings to this child process, never user files.
         env.update(cross_protocol_environment(prefix))

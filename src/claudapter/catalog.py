@@ -1,3 +1,5 @@
+"""Model lists: reading them from a provider and keeping them on disk."""
+
 from __future__ import annotations
 
 import hashlib
