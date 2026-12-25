@@ -5,9 +5,10 @@ import sys
 import warnings
 
 from .catalog import fetch_models, probe_messages
-from .config import EFFORTS, Config, load
+from .config import EFFORTS, Config, cache_path, load
 from .errors import ClaudapterError
 from .launcher import launch
+from .updates import App, offer_update
 
 _shown_notes: set[str] = set()
 
@@ -24,6 +25,9 @@ def _provider(config: Config, provider_id: str):
     if not provider:
         raise ClaudapterError("Choose a configured provider with -p, or run claude-ca setup.")
     return provider
+
+
+_UPDATES = App("ClaudApter", "claude-ca", "CLAUDE_CA_NO_UPDATE_CHECK", "-SkipClaudeInstall")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -57,6 +61,15 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     warnings.showwarning = _show_warning
     try:
+        if args.command != "validate":
+            code = offer_update(
+                _UPDATES,
+                cache_path().parent,
+                sys.argv[1:] if argv is None else argv,
+                ask=args.command in {None, "setup", "run", "resume", "continue"},
+            )
+            if code is not None:
+                return code
         config = load()
         first_run = args.command in (None, "run") and not config.providers and not getattr(args, "provider", None)
         if args.command == "setup" or first_run:
