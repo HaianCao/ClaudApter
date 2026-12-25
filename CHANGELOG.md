@@ -10,6 +10,7 @@ All notable changes to ClaudApter are listed here. The format follows
 - **Automatic API type.** Setup finds which API a provider offers, completes the address and picks the connection. Nothing is generated.
 - **Automatic adaptation.** When a provider refuses optional parts of a request, the request is sent again without them, and only what the provider really refuses stays out. This works for any provider and model, in gateway and Direct mode.
 - After a session, the terminal says what the provider does not support, why requests failed and what to do.
+- Documentation site (GitHub Pages) with quick start, installation, setup page guide, optional settings, commands, connections, retries, configuration file, troubleshooting and security. The README is now a short overview that links to it.
 
 ### Changed
 - **New setup page.** It asks for a base URL and an API key; **More settings** holds five optional fields instead of about thirty. The page looks the same in both launchers and works on narrow screens.
@@ -36,9 +37,6 @@ All notable changes to ClaudApter are listed here. The format follows
 - Setup showed the effort choice as "not applied" on some translated providers although it is sent.
 - Compatibility notes print as one short line, once, and a future major Claude Code release no longer blocks launching.
 - The model list of an Anthropic Messages provider whose base URL lacks `/v1` now loads in gateway mode.
-
-### Added
-- Documentation site (GitHub Pages) with quick start, installation, setup page guide, optional settings, commands, connections, retries, configuration file, troubleshooting and security. The README is now a short overview that links to it.
 
 ## [0.3.1] - 2026-11-11
 

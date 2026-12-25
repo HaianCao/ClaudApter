@@ -17,7 +17,8 @@ smoke on 2026-11-03. This is not subagent, real-provider or all-feature acceptan
 
 New providers created in setup use `agent_models = { policy = "selected" }`.
 Older configurations without the field and programmatic Providers retain
-`inherit`. The Advanced editor and pre-Run summary expose the effective choice:
+`inherit`. Set it in the
+[configuration file](config-file.md#advanced-provider-settings):
 
 - `inherit`: leave inherited auxiliary/subagent model settings as before.
 - `selected`: pin Haiku/Sonnet/Opus/Fable aliases and the subagent model to the
