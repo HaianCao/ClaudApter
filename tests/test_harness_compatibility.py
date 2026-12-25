@@ -13,7 +13,7 @@ def test_native_route_does_not_probe_harness_version(monkeypatch):
     from claudapter.config import Config, Provider
 
     provider = Provider("fixture", "Fixture", "https://example.invalid")
-    monkeypatch.setattr(launcher.shutil, "which", lambda _: "fixture.exe")
+    monkeypatch.setattr("claudapter.command.shutil.which", lambda _: "fixture.exe")
     monkeypatch.setattr(launcher, "get_token", lambda *_: "synthetic")
     monkeypatch.setattr(launcher, "cross_protocol_environment", lambda *_: pytest.fail("native route must not probe"))
     args, _ = launcher.build_invocation(Config(), provider, "model", "default", [])

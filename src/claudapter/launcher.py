@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import os
 import secrets
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -14,7 +13,7 @@ from urllib.parse import urlsplit
 
 from .agent_models import agent_environment
 from .catalog import cached_model_names
-from .command import command_prefix, foreground_child
+from .command import command_prefix, find_program, foreground_child
 from .config import (
     EFFORTS,
     Config,
@@ -197,7 +196,7 @@ def build_invocation(
     _check_provider(provider)
     cross_protocol = provider.protocol != "messages"
     effort = session_effort(provider, effort)
-    executable = shutil.which("claude")
+    executable = find_program("claude")
     if not executable:
         raise ClaudapterError("Claude Code CLI was not found on PATH. Install it and verify with: claude --version")
     try:

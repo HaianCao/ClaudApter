@@ -80,7 +80,7 @@ def test_picker_is_session_scoped_and_does_not_fake_claude_capabilities(tmp_path
         agent_models={"policy": "custom", "default": "worker"},
     )
     config = Config(providers={"p": provider}, path=tmp_path / "config.toml")
-    monkeypatch.setattr(launcher.shutil, "which", lambda _: "claude.exe")
+    monkeypatch.setattr("claudapter.command.shutil.which", lambda _: "claude.exe")
     monkeypatch.setattr(launcher, "command_prefix", lambda *_: ["claude.exe"])
     monkeypatch.setattr(launcher, "get_token", lambda *_: "synthetic")
     monkeypatch.setattr(launcher, "detect_version", lambda _: (2, 1, 308))

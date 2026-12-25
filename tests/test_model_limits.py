@@ -37,7 +37,7 @@ def test_invalid_model_limits_are_rejected(value):
 
 
 def test_launch_sets_limits_and_disables_refusal_model_fallback_unless_user_chose(monkeypatch):
-    monkeypatch.setattr(launcher.shutil, "which", lambda _: "claude.exe")
+    monkeypatch.setattr("claudapter.command.shutil.which", lambda _: "claude.exe")
     monkeypatch.setattr(launcher, "get_token", lambda *_: "synthetic")
     monkeypatch.delenv("CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK", raising=False)
     provider = Provider("demo", "Demo", "https://example.test", model_limits={"context_window": 200000})
@@ -99,7 +99,7 @@ def test_launch_limits_take_model_maximums_but_leave_room_for_input():
 
 
 def test_launch_uses_reported_model_limits_unless_the_provider_sets_them(monkeypatch):
-    monkeypatch.setattr(launcher.shutil, "which", lambda _: "claude.exe")
+    monkeypatch.setattr("claudapter.command.shutil.which", lambda _: "claude.exe")
     monkeypatch.setattr(launcher, "get_token", lambda *_: "synthetic")
     _cache_limits(monkeypatch, {"context_window_tokens": 1_000_000, "max_output_tokens": 65536})
     provider = Provider("demo", "Demo", "https://example.test")
@@ -112,7 +112,7 @@ def test_launch_uses_reported_model_limits_unless_the_provider_sets_them(monkeyp
 
 
 def test_launch_sets_no_limits_when_the_provider_reports_none(monkeypatch):
-    monkeypatch.setattr(launcher.shutil, "which", lambda _: "claude.exe")
+    monkeypatch.setattr("claudapter.command.shutil.which", lambda _: "claude.exe")
     monkeypatch.setattr(launcher, "get_token", lambda *_: "synthetic")
     _cache_limits(monkeypatch, {})
     provider = Provider("demo", "Demo", "https://example.test")

@@ -245,7 +245,7 @@ class RetryConfigTests(unittest.TestCase):
             config = Config({"demo": provider}, path=Path(directory) / "config.toml")
             store_token(config, "demo", "secret")
             with (
-                patch("claudapter.launcher.shutil.which", return_value="claude.exe"),
+                patch("claudapter.command.shutil.which", return_value="claude.exe"),
                 patch.dict("os.environ", {}, clear=False) as environ,
             ):
                 environ.pop("API_TIMEOUT_MS", None)

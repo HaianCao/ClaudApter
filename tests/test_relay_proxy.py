@@ -8,7 +8,7 @@ from claudapter.config import Config, Provider
 
 @pytest.mark.parametrize("relay", [None, "http://127.0.0.1:8765"])
 def test_relay_is_reached_without_the_proxy(monkeypatch, tmp_path, relay):
-    monkeypatch.setattr(launcher.shutil, "which", lambda _: "claude.exe")
+    monkeypatch.setattr("claudapter.command.shutil.which", lambda _: "claude.exe")
     monkeypatch.setattr(launcher, "get_token", lambda *_: "synthetic")
     monkeypatch.setenv("HTTPS_PROXY", "http://proxy.test:8080")
     monkeypatch.setenv("NO_PROXY", "internal.test")

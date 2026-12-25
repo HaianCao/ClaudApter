@@ -63,7 +63,7 @@ def test_npm_prefix_stays_intact_and_snapshot_lives_until_child_exit(tmp_path, m
     provider = Provider("demo", "Demo", "https://example.invalid")
     monkeypatch.setenv("CLAUDE_CA_MCP_CONFIG", config(tmp_path))
     monkeypatch.setenv("SEARCH_TOKEN", "synthetic-key")
-    monkeypatch.setattr(launcher.shutil, "which", lambda _: "claude.cmd")
+    monkeypatch.setattr("claudapter.command.shutil.which", lambda _: "claude.cmd")
     monkeypatch.setattr(launcher, "command_prefix", lambda *_: ["node.exe", "cli.js"])
     monkeypatch.setattr(launcher, "get_token", lambda *_: "synthetic-provider-key")
     snapshots = []
@@ -103,7 +103,7 @@ def test_preflight_rejects_missing_mcp_env_without_snapshot_or_child(tmp_path, m
 
     monkeypatch.setenv("CLAUDE_CA_MCP_CONFIG", config(tmp_path))
     monkeypatch.delenv("SEARCH_TOKEN", raising=False)
-    monkeypatch.setattr(launcher.shutil, "which", lambda _: "claude.exe")
+    monkeypatch.setattr("claudapter.command.shutil.which", lambda _: "claude.exe")
     monkeypatch.setattr(launcher, "get_token", lambda *_: "synthetic")
 
     def forbidden(*args, **kwargs):
@@ -127,7 +127,7 @@ def test_preflight_checks_sanitized_child_env_not_parent(tmp_path, monkeypatch):
     )
     monkeypatch.setenv("CLAUDE_CA_MCP_CONFIG", str(path))
     monkeypatch.setenv("ANTHROPIC_API_KEY", "synthetic-parent")
-    monkeypatch.setattr(launcher.shutil, "which", lambda _: "claude.exe")
+    monkeypatch.setattr("claudapter.command.shutil.which", lambda _: "claude.exe")
     monkeypatch.setattr(launcher, "get_token", lambda *_: "synthetic")
     provider = Provider("demo", "Demo", "https://example.test/v1", auth_mode="bearer")
     with pytest.raises(ClaudapterError, match="missing from the child"):

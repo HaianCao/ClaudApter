@@ -19,7 +19,7 @@ class LauncherTests(unittest.TestCase):
             config = Config({"demo": p}, path=Path(directory) / "config.toml")
             store_token(config, "demo", "secret")
             with (
-                patch("claudapter.launcher.shutil.which", return_value="claude.exe"),
+                patch("claudapter.command.shutil.which", return_value="claude.exe"),
                 patch.dict(
                     "os.environ",
                     {
@@ -44,7 +44,7 @@ class LauncherTests(unittest.TestCase):
             p = Provider("demo", "Demo", "https://gateway.test", "api_key")
             config = Config({"demo": p}, path=Path(directory) / "config.toml")
             store_token(config, "demo", "secret")
-            with patch("claudapter.launcher.shutil.which", return_value="claude.exe"):
+            with patch("claudapter.command.shutil.which", return_value="claude.exe"):
                 args, env = build_invocation(config, p, "claude-demo", "default", ["hello"], "print")
             self.assertEqual(args, ["claude.exe", "--model", "claude-demo", "-p", "hello"])
             self.assertEqual(env["ANTHROPIC_API_KEY"], "secret")
@@ -55,7 +55,7 @@ class LauncherTests(unittest.TestCase):
             p = Provider("demo", "Demo", "https://gateway.test", "api_key", execution_mode="gateway")
             config = Config({"demo": p}, path=Path(directory) / "config.toml")
             store_token(config, "demo", "upstream-secret")
-            with patch("claudapter.launcher.shutil.which", return_value="claude.exe"):
+            with patch("claudapter.command.shutil.which", return_value="claude.exe"):
                 args, env = build_invocation(
                     config,
                     p,
@@ -118,7 +118,7 @@ class LauncherTests(unittest.TestCase):
                         "protoverta.model_snapshot": snapshot,
                     },
                 ),
-                patch("claudapter.launcher.shutil.which", return_value="claude.exe"),
+                patch("claudapter.command.shutil.which", return_value="claude.exe"),
                 patch("claudapter.launcher.subprocess.run", return_value=types.SimpleNamespace(returncode=3)) as run,
             ):
                 self.assertEqual(launch(config, p, "claude-demo", "default", []), 3)

@@ -80,7 +80,7 @@ def test_legacy_missing_policy_is_preserved(tmp_path):
 def test_inherit_preserves_external_agent_choices_without_version_probe(tmp_path, monkeypatch):
     config, provider = make_config(tmp_path, {"policy": "inherit"})
     monkeypatch.setattr(agent_models, "detect_version", lambda _: pytest.fail("inherit must not probe"))
-    monkeypatch.setattr(launcher.shutil, "which", lambda _: "fixture.exe")
+    monkeypatch.setattr("claudapter.command.shutil.which", lambda _: "fixture.exe")
     monkeypatch.setattr(launcher, "get_token", lambda *_: "synthetic")
     monkeypatch.setenv("ANTHROPIC_DEFAULT_HAIKU_MODEL", "existing-fast")
     monkeypatch.setenv("CLAUDE_CODE_SUBAGENT_MODEL_FORCE", "1")
@@ -102,7 +102,7 @@ def test_exact_model_quotes_roundtrip_without_injection(tmp_path):
 def test_selected_policy_is_child_only_and_keeps_auth_and_main_effort(tmp_path, monkeypatch, gateway):
     config, provider = make_config(tmp_path, {"policy": "selected"})
     monkeypatch.setattr(agent_models, "detect_version", lambda _: (2, 1, 308))
-    monkeypatch.setattr(launcher.shutil, "which", lambda _: "fixture.exe")
+    monkeypatch.setattr("claudapter.command.shutil.which", lambda _: "fixture.exe")
     monkeypatch.setattr(launcher, "get_token", lambda *_: "synthetic-provider")
     monkeypatch.setenv("ANTHROPIC_DEFAULT_HAIKU_MODEL", "old-model")
     monkeypatch.setenv("CLAUDE_CODE_SUBAGENT_MODEL_FORCE", "1")
@@ -137,7 +137,7 @@ def test_selected_policy_is_child_only_and_keeps_auth_and_main_effort(tmp_path, 
 def test_explicit_policy_on_unknown_version_fails_before_launch(tmp_path, monkeypatch):
     config, provider = make_config(tmp_path, {"policy": "selected"})
     monkeypatch.setattr(agent_models, "detect_version", lambda _: None)
-    monkeypatch.setattr(launcher.shutil, "which", lambda _: "fixture.exe")
+    monkeypatch.setattr("claudapter.command.shutil.which", lambda _: "fixture.exe")
     monkeypatch.setattr(launcher, "get_token", lambda *_: "synthetic-provider")
     with pytest.raises(ClaudapterError, match="Inherit"):
         launcher.build_invocation(config, provider, "provider/selected", "high", [])

@@ -33,7 +33,7 @@ def test_cross_protocol_launcher_settings_are_child_only(tmp_path):
     provider = Provider("demo", "Demo", "https://example.test/v1", execution_mode="gateway", protocol="chat")
     config = Config({"demo": provider}, path=tmp_path / "config.toml")
     with (
-        patch("claudapter.launcher.shutil.which", return_value="claude.exe"),
+        patch("claudapter.command.shutil.which", return_value="claude.exe"),
         patch("claudapter.launcher.get_token", return_value="secret"),
     ):
         before = dict(os.environ)
@@ -69,7 +69,7 @@ def test_loopback_proxy_bypass_does_not_change_parent_or_direct_mode(tmp_path):
     provider = Provider("demo", "Demo", "https://example.test", execution_mode="gateway", protocol="messages")
     config = Config({"demo": provider}, path=tmp_path / "config.toml")
     with (
-        patch("claudapter.launcher.shutil.which", return_value="claude.exe"),
+        patch("claudapter.command.shutil.which", return_value="claude.exe"),
         patch("claudapter.launcher.get_token", return_value="secret"),
         patch.dict(
             os.environ,

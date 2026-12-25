@@ -4,7 +4,7 @@ import sys
 
 import pytest
 
-from claudapter.command import command_prefix
+from claudapter.command import command_prefix, find_program
 
 COMMAND = "claude"
 PACKAGE = "@anthropic-ai/claude-code"
@@ -121,7 +121,9 @@ def test_real_invocation_builder_preserves_model_and_prompt_without_batch_shell(
     from claudapter.config import Config, Provider
 
     shim, _root, entry, _metadata = npm_fixture(tmp_path)
-    monkeypatch.setattr(launcher.shutil, "which", lambda name: str(shim) if name == COMMAND else sys.executable)
+    monkeypatch.setattr(
+        "claudapter.command.shutil.which", lambda name: str(shim) if name == COMMAND else sys.executable
+    )
     monkeypatch.setattr(launcher, "get_token", lambda *args, **kwargs: "synthetic-only")
     provider = Provider("fixture", "Fixture", "https://example.invalid/v1")
     provider.execution_mode = "gateway" if gateway else "direct"
@@ -145,7 +147,7 @@ def test_unknown_batch_shim_is_a_typed_launch_failure(tmp_path, monkeypatch):
 
     shim = tmp_path / (COMMAND + ".cmd")
     shim.write_text("@echo off\necho SHIM_EXECUTED\n", encoding="ascii")
-    monkeypatch.setattr(launcher.shutil, "which", lambda name: str(shim))
+    monkeypatch.setattr("claudapter.command.shutil.which", lambda name: str(shim))
     with pytest.raises(ClaudapterError, match="Cannot safely run"):
         launcher.build_invocation(
             Config(), Provider("fixture", "Fixture", "https://example.invalid/v1"), "model", "default", []
@@ -159,9 +161,23 @@ def test_nul_arguments_are_typed_errors_before_starting_process(tmp_path, monkey
     from claudapter.config import Config, Provider
     from claudapter.errors import ClaudapterError
 
-    monkeypatch.setattr(launcher.shutil, "which", lambda name: COMMAND + ".exe")
+    monkeypatch.setattr("claudapter.command.shutil.which", lambda name: COMMAND + ".exe")
     monkeypatch.setattr(launcher, "get_token", lambda *args, **kwargs: "synthetic-only")
     provider = Provider("fixture", "Fixture", "https://example.invalid/v1")
     config = Config(path=tmp_path / "settings.toml")
     with pytest.raises(ClaudapterError, match="without NUL"):
         launcher.build_invocation(config, provider, model, "default", extra)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Only Windows looks in the current folder")
+@pytest.mark.parametrize("installed", [True, False])
+def test_a_program_in_the_current_folder_is_never_started(tmp_path, monkeypatch, installed):
+    project, programs = tmp_path / "project", tmp_path / "programs"
+    for folder in (project, programs) if installed else (project,):
+        folder.mkdir()
+        (folder / "claude.exe").write_bytes(b"MZ")
+    monkeypatch.chdir(project)
+    monkeypatch.setenv("PATH", str(programs))
+    monkeypatch.delenv("NoDefaultCurrentDirectoryInExePath", raising=False)
+    found = find_program("claude")
+    assert (found or "").casefold() == (str(programs / "claude.exe").casefold() if installed else "")

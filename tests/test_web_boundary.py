@@ -102,9 +102,8 @@ def test_numeric_provider_save_and_reload_keeps_setup_and_other_key_readable(tmp
 
 
 def test_invalid_key_save_is_atomic_and_existing_bad_key_can_be_replaced(tmp_path, monkeypatch):
-    from claudapter import launcher
 
-    monkeypatch.setattr(launcher.shutil, "which", lambda _: "claude.exe")
+    monkeypatch.setattr("claudapter.command.shutil.which", lambda _: "claude.exe")
     with listener(tmp_path, monkeypatch) as (_, url, token, _):
         origin = f"http://{url.netloc}"
         headers = {"X-Claudapter-Token": token, "Content-Type": "application/json"}
@@ -157,7 +156,7 @@ def test_missing_mcp_variable_keeps_setup_open_and_does_not_save_defaults(tmp_pa
     )
     monkeypatch.setenv("CLAUDE_CA_MCP_CONFIG", str(mcp))
     monkeypatch.delenv("MISSING_FIXTURE_VARIABLE", raising=False)
-    monkeypatch.setattr(launcher.shutil, "which", lambda _: "claude.exe")
+    monkeypatch.setattr("claudapter.command.shutil.which", lambda _: "claude.exe")
     monkeypatch.setattr(launcher, "get_token", lambda *_: "synthetic")
     with listener(tmp_path, monkeypatch) as (_, url, token, _), patch.object(web, "launch") as launched:
         origin = f"http://{url.netloc}"
