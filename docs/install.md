@@ -99,7 +99,7 @@ curl -fsSL https://raw.githubusercontent.com/HaianCao/ClaudApter/main/scripts/in
 
 | What | Windows | Linux / macOS |
 |---|---|---|
-| Program | `%LOCALAPPDATA%\claudapter` | `~/.local/share/claude-ca` and `~/.local/bin/claude-ca` |
+| Program | `%LOCALAPPDATA%\Programs\claudapter` | `~/.local/share/claude-ca` and `~/.local/bin/claude-ca` |
 | Settings (`config.toml`) | `%APPDATA%\claudapter` | `~/.config/claudapter` |
 | API keys (`.env`) | next to `config.toml` | next to `config.toml` |
 | Model cache, `retry.log` | `%LOCALAPPDATA%\claudapter` | `~/.cache/claudapter` |
