@@ -24,7 +24,7 @@ When the provider speaks another API than Anthropic Messages, Protoverta convert
 - reasoning: public reasoning is kept where the target API can represent it and omitted otherwise; it is never shown as answer text or given a fake signature;
 - token usage, corrected with the provider's real counts at the end.
 
-Not translated: hosted tools (web search and similar), audio/video, provider-owned file IDs, compaction, and hidden reasoning history between APIs. Translated sessions disable thinking and unsupported experimental features in the child process. Sessions containing unsupported blocks cannot be resumed through translation.
+Not translated: hosted tools (web search and similar), audio/video, provider-owned file IDs and compaction state, and hidden reasoning history between APIs. Compacting a conversation works as usual. Translated sessions hide web search and disable thinking and unsupported experimental features in the child process. Sessions containing unsupported blocks cannot be resumed through translation.
 
 Unsupported requests fail with a clear error instead of being silently changed. Details for every route: [Protoverta documentation](https://haiancao.github.io/Protoverta/).
 

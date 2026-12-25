@@ -47,6 +47,7 @@ def test_cross_protocol_launcher_settings_are_child_only(tmp_path):
         settings = json.loads(args[args.index("--settings") + 1])
         # Claude Code's own default effort ("xhigh") is capped for translated routes.
         assert settings["maxEffortLevel"] == "high" and settings["alwaysThinkingEnabled"] is False
+        assert settings["permissions"] == {"deny": ["WebSearch"]}
         native_args, _ = build_invocation(
             config,
             Provider("native", "Native", "https://example.test/v1", execution_mode="gateway", protocol="messages"),
@@ -56,7 +57,7 @@ def test_cross_protocol_launcher_settings_are_child_only(tmp_path):
             gateway_url="http://127.0.0.1:8765",
             gateway_token="local",
         )
-        assert "maxEffortLevel" not in " ".join(native_args)
+        assert "maxEffortLevel" not in " ".join(native_args) and "WebSearch" not in " ".join(native_args)
         # A higher effort is used at the most this route can carry, not refused.
         capped, _ = build_invocation(
             config, provider, "m", "max", [], gateway_url="http://127.0.0.1:8765", gateway_token="local"

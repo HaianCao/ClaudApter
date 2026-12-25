@@ -214,6 +214,9 @@ def build_invocation(
         # otherwise sends its own default "xhigh". Claude Code clamps every
         # effort source (default, /effort, --effort) to this cap itself.
         settings["maxEffortLevel"] = "high"
+        # Web search runs on Anthropic's servers and has no translation: every
+        # call would fail, so the model must not be offered the tool.
+        settings["permissions"] = {"deny": ["WebSearch"]}
     if cross_protocol or provider.upstream_reasoning not in ("auto", "provider_default"):
         env.update({"MAX_THINKING_TOKENS": "0", "CLAUDE_CODE_DISABLE_ADAPTIVE_THINKING": "1"})
         settings["alwaysThinkingEnabled"] = False

@@ -11,6 +11,8 @@ All notable changes to ClaudApter are listed here. The format follows
 - An `xhigh` or `max` effort now runs as `high`, with a note, on providers that cannot carry more; before, the launch was refused.
 
 ### Fixed
+- A conversation that outgrew the model's context window stayed stuck, because the provider's error was worded in a way Claude Code does not recognize. Claude Code now compacts it and continues, in Direct mode too.
+- On translated providers Claude Code offered its web search tool although every call failed. The tool is now hidden there; it still works on Anthropic Messages providers that support it.
 - In Direct mode with automatic retry, a redirect from the provider could send the API key to another host. Redirects are now refused.
 - In Direct mode, a system proxy (`HTTP_PROXY`/`HTTPS_PROXY`) no longer captures Claude Code's local connection to the retry relay.
 - `claude-ca run -p NAME` uses that provider's own model instead of the default provider's model. **Save as default** now also remembers the model for the provider.
