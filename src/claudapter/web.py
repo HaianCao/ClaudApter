@@ -26,7 +26,7 @@ from .config import (
     validate_model_limits,
     validate_provider_id,
 )
-from .connection_probe import check_connection
+from .connection_probe import check_connection, find_api
 from .credentials import env_path, get_token, remove_token, store_token
 from .errors import ClaudapterError
 from .gateway_options import validate_gateway_limits, validate_gateway_runtime
@@ -115,22 +115,56 @@ def probe_urls(base_url: str, protocol: str) -> tuple[str, str]:
     return prefix + "/models", prefix + ("/chat/completions" if protocol == "chat" else "/responses")
 
 
-def detect_connection(config: Config, body: dict, probe=check_connection) -> tuple[dict, list[str]]:
-    """Resolve ``auth_mode: auto`` (Bearer, else x-api-key) before saving a provider.
-
-    Uses the pasted key, or the saved one when editing. Never generates text.
-    A key both auth styles reject is an error; anything else is saved with notes.
-    """
-    if str(body.get("auth_mode", "")) != "auto":
-        return body, []
-    body = {**body, "auth_mode": "bearer"}
-    protocol = str(body.get("protocol", "messages"))
+def _entered_or_saved_key(config: Config, body: dict) -> str:
     token = str(body.get("api_key") or "")
     if not token:
         try:
             token = get_token(config, validate_provider_id(str(body.get("id", "")).strip()))
         except ClaudapterError:
             token = ""
+    return token
+
+
+def _detect_api(config: Config, body: dict, probe) -> tuple[dict, list[str]]:
+    """Resolve ``protocol: auto``: find the provider's API, address and key header."""
+    native = next(iter(_PROTOCOL_LABELS))
+    token = _entered_or_saved_key(config, body)
+    if not token:
+        return {**body, "protocol": native, "auth_mode": "bearer"}, [
+            f"Without an API key the provider API cannot be found, so {_PROTOCOL_LABELS[native]} was assumed."
+        ]
+    try:
+        base_url, protocol, result = find_api(str(body.get("base_url", "")), token, _PROTOCOL_LABELS, probe_urls, probe)
+    except ClaudapterError:
+        return {**body, "protocol": native, "auth_mode": "bearer"}, []  # Saving reports the invalid URL.
+    if result.key_rejected:
+        raise ClaudapterError(result.notes[-1])
+    body = {**body, "base_url": base_url, "protocol": protocol or native}
+    if body.get("auth_mode") in (None, "", "auto"):
+        body["auth_mode"] = result.auth_mode or "bearer"
+    notes = list(result.notes)
+    if result.official_client_only:
+        body["execution_mode"] = "direct"
+    elif protocol is not None:
+        notes.insert(0, f"Found the {_PROTOCOL_LABELS[protocol]} API at {base_url}.")
+        if protocol != native or body["auth_mode"] == "api_key":
+            body["execution_mode"] = "gateway"
+    return body, notes
+
+
+def detect_connection(config: Config, body: dict, probe=check_connection) -> tuple[dict, list[str]]:
+    """Resolve ``auth_mode: auto`` (Bearer, else x-api-key) before saving a provider.
+
+    Uses the pasted key, or the saved one when editing. Never generates text.
+    A key both auth styles reject is an error; anything else is saved with notes.
+    """
+    if body.get("protocol") == "auto":
+        return _detect_api(config, body, probe)
+    if str(body.get("auth_mode", "")) != "auto":
+        return body, []
+    body = {**body, "auth_mode": "bearer"}
+    protocol = str(body.get("protocol", "messages"))
+    token = _entered_or_saved_key(config, body)
     try:
         models_url, endpoint_url = probe_urls(str(body.get("base_url", "")), protocol)
     except ClaudapterError:

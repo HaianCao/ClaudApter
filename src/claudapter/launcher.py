@@ -31,6 +31,7 @@ from .gateway_options import runtime_options, session_options, validate_gateway_
 from .harness import cross_protocol_environment
 from .mcp import environment_references, load_servers, session_arguments
 from .provider_url import bypass_loopback_proxy
+from .retry_log import RetryLog, show_report
 
 
 def session_model_limits(config: Config, provider: Provider, model: str, token=None) -> dict:
@@ -277,7 +278,7 @@ def _gateway(config: Config, provider: Provider, model: str | None = None):
             if upstream == Protocol.MESSAGES
             else provider.base_url.rstrip("/")
         )
-        options: dict[str, Any] = {"max_body_bytes": MAX_REQUEST_BYTES}
+        options: dict[str, Any] = {"max_body_bytes": MAX_REQUEST_BYTES, "adapt_requests": True}
         if upstream != Protocol.MESSAGES:
             options.update(client_profile="claude", messages_usage_policy="deferred")
         if model is not None:
@@ -310,10 +311,9 @@ def _gateway(config: Config, provider: Provider, model: str | None = None):
             if reasoning_output is not None:
                 options["reasoning_output"] = reasoning_output
         policy = retry_policy(config)
+        options["retry_log"] = RetryLog(cache_path(config).parent / "retry.log")
         if policy.enabled and policy.max_retries:
-            from .retry_log import RetryLog
-
-            options.update(retry_policy=policy, retry_log=RetryLog(cache_path(config).parent / "retry.log"))
+            options["retry_policy"] = policy
         gateway = GatewayConfig(
             upstream,
             base_url,
@@ -406,15 +406,18 @@ def launch(config: Config, provider: Provider, model: str, effort: str, extra: l
                     gateway_url=origin,
                     gateway_token=gateway.inbound_token,
                 )
-                return run(args, env)
+                code = run(args, env)
+            show_report(getattr(gateway, "retry_log", None))
+            return code
         policy = retry_policy(config)
         if not policy.enabled or not policy.max_retries:
             return run(*build_invocation(config, provider, model, effort, extra, mode))
-        from .retry_log import RetryLog
         from .retry_relay import RetryRelay
 
         log = RetryLog(cache_path(config).parent / "retry.log")
         with RetryRelay(claude_base_url(provider.base_url), policy, "messages", log) as relay:
-            return run(*build_invocation(config, provider, model, effort, extra, mode, relay_url=relay.base_url))
+            code = run(*build_invocation(config, provider, model, effort, extra, mode, relay_url=relay.base_url))
+        show_report(log)
+        return code
     except OSError as exc:
         raise ClaudapterError(f"Could not start Claude Code: {exc}") from exc
