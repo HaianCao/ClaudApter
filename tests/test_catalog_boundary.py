@@ -1,5 +1,6 @@
 import io
 import json
+from contextlib import nullcontext
 from http.client import IncompleteRead
 from types import SimpleNamespace
 
@@ -252,3 +253,18 @@ def test_truncated_provider_response_has_typed_error_and_closes(tmp_path, monkey
         catalog.request_json(SimpleNamespace())
     assert "synthetic-partial" not in str(caught.value)
     assert response.closed
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        b'[{"id":"a"},{"id":"b"},7]',
+        b'{"data":[{"id":"a"},{"id":"b"}],"has_more":true}',
+        b'{"data":[{"id":"a"},{"id":"b"}],"has_more":true,"last_id":7}',
+    ],
+)
+def test_a_model_list_that_differs_from_anthropics_format_is_read(tmp_path, monkeypatch, raw):
+    config, provider = config_and_provider(tmp_path, monkeypatch)
+    response = SimpleNamespace(headers={}, read=lambda size: raw)
+    monkeypatch.setattr(catalog, "_OPENER", SimpleNamespace(open=lambda *args, **kwargs: nullcontext(response)))
+    assert [model["id"] for model in catalog.fetch_models(config, provider, token="synthetic")] == ["a", "b"]

@@ -119,9 +119,9 @@ def request_json(request: urllib.request.Request, timeout: float = 12, *, budget
             if len(payload) > 8_000_000:
                 raise ClaudapterError("Provider response is too large.")
             data = _decode_json(payload)
-            if not isinstance(data, dict):
+            if not isinstance(data, dict | list):
                 raise ClaudapterError("Provider returned an invalid JSON object.")
-            return data
+            return data if isinstance(data, dict) else {"data": data}
     except urllib.error.HTTPError as exc:
         try:
             body = exc.read(4096) if exc.fp is not None else b""
@@ -306,10 +306,8 @@ def _direct_models(config, provider, headers, timeout, budget=None):
                     break
                 next_cursor = data.get("last_id")
                 if not isinstance(next_cursor, str) or not next_cursor or next_cursor == cursor:
-                    raise ClaudapterError("Provider model catalog has invalid pagination.")
+                    break  # The provider cannot name the next page; the models so far are still good.
                 cursor = next_cursor
-            else:
-                raise ClaudapterError("Provider model catalog exceeds 100 pages.")
     except (TimeoutError, ValueError):
         raise ClaudapterError("Model discovery exceeded its total deadline or has an invalid timeout.") from None
     return models
