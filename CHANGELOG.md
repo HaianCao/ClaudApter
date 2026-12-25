@@ -17,6 +17,7 @@ All notable changes to ClaudApter are listed here. The format follows
 - **Run Claude Code** now remembers the chosen provider, model and effort. It used to apply to one session unless **Save as default** was selected.
 
 ### Fixed
+- When a provider took a request and never answered, Claude Code hung and the turn failed. The request is now sent once more, after two minutes in gateway mode and four in Direct mode.
 - More providers' messages about a used-up free allowance are recognized, and a wait of an hour or more is no longer passed on.
 - Many models mixed up the results of tools that ran at the same time, for example the contents of two files, without any error. The results are now sent in the order of the calls, in gateway and Direct mode.
 - Z.AI and other Anthropic-compatible providers refused the whole conversation after Claude Code's tool search was used once. Tool search is now off by default for them.
