@@ -11,6 +11,7 @@ All notable changes to ClaudApter are listed here. The format follows
 - An `xhigh` or `max` effort now runs as `high`, with a note, on providers that cannot carry more; before, the launch was refused.
 
 ### Fixed
+- Setup and the model list work with providers whose website firewall blocks Python's default name (Cloudflare error 1010); this was reported as a rejected key. A provider that is down, paused, or does not offer the chosen API is now named as such, with its own message.
 - A conversation that outgrew the model's context window stayed stuck, because the provider's error was worded in a way Claude Code does not recognize. Claude Code now compacts it and continues, in Direct mode too.
 - On translated providers Claude Code offered its web search tool although every call failed. The tool is now hidden there; it still works on Anthropic Messages providers that support it.
 - In Direct mode with automatic retry, a redirect from the provider could send the API key to another host. Redirects are now refused.

@@ -16,7 +16,7 @@ from http.client import HTTPException
 from pathlib import Path
 
 from .config import Config, Provider, cache_path, claude_base_url
-from .connection_probe import UNREACHABLE, UNREADABLE_MODEL_LIST, friendly_http_error
+from .connection_probe import UNREACHABLE, UNREADABLE_MODEL_LIST, USER_AGENT, friendly_http_error
 from .credentials import get_token, validate_token
 from .errors import ClaudapterError
 from .http_deadline import Deadline, DeadlineHTTPHandler, DeadlineHTTPSHandler, attach_deadline
@@ -39,7 +39,7 @@ def _headers(config: Config, provider: Provider, *, token=_UNSET) -> dict[str, s
     if not token:
         raise ClaudapterError(f"No API key is saved for {provider.display_name}.")
     token = validate_token(token)
-    headers = {"accept": "application/json"}
+    headers = {"accept": "application/json", "User-Agent": USER_AGENT}
     if provider.protocol == "messages":
         headers["anthropic-version"] = "2023-06-01"
     headers["Authorization" if provider.auth_mode == "bearer" else "x-api-key"] = (

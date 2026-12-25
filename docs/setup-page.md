@@ -33,7 +33,7 @@ You can change any of these under **More settings (optional)**; see [Optional se
 
 ### Tested providers
 
-These providers are tested. Enter these values in the form:
+Enter these values in the form:
 
 | Provider | Base URL | Provider API | Connection |
 |---|---|---|---|
@@ -41,8 +41,10 @@ These providers are tested. Enter these values in the form:
 | NVIDIA NIM | `https://integrate.api.nvidia.com/v1` | Chat Completions | Local gateway |
 | TokenHarbor | `https://tokenharbor.ai/v1` | Anthropic Messages | Local gateway |
 | AgentRouter | `https://agentrouter.org` | Anthropic Messages | Direct (official client only) |
+| ChatflowsAI | `https://ai.chatflowsai.com/v1` | Responses | Local gateway (no capacity when last checked) |
+| OmniAI | `https://sub.omniai.cc/v1` | Responses | Local gateway (no capacity when last checked) |
 
-AgentRouter accepts only its official CLIs, so it always runs **Direct** and its model list cannot be read: type the model ID yourself. Any other provider with a compatible API works too.
+AgentRouter accepts only its official CLIs, so it always runs **Direct** and its model list cannot be read: type the model ID yourself. Which models work depends on your key's group; keys in group `core1` have no model for Claude Code. TokenHarbor's free models need your consent to data sharing on its website first. Any other provider with a compatible API works too.
 
 ## 2 · Model
 
