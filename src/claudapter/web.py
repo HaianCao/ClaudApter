@@ -313,7 +313,7 @@ def serve(config: Config) -> int:
         page = _HTML
         brand = "ClaudApter"
         token = session_token
-        token_header = _APP["header"]
+        token_header = str(_APP["header"])
 
         def _get(self, path: str, query: dict[str, str]) -> None:
             wanted = query.get("provider", "")
@@ -443,6 +443,7 @@ def serve(config: Config) -> int:
     Handler.port = server.server_port
     url = f"http://127.0.0.1:{server.server_port}/?token={session_token}"
     print("ClaudApter setup is open in your browser. Press Ctrl+C to stop it.")
+    print(f"If no page opened, use this address on this computer: {url}", flush=True)
     webbrowser.open(url)
     try:
         server.serve_forever()
