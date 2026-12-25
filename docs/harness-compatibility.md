@@ -30,8 +30,8 @@ Older configurations without the field and programmatic Providers retain
 
 Managed model values are applied in the child environment and session
 `--settings` env overlay. An inherited FORCE or tier model cannot silently win
-over this overlay. Extra user CLI settings and managed organization restrictions
-remain outside the wrapper's enforcement. Family aliases are not accepted as
+over this overlay. Your own `--settings` are joined with it, and the launcher's
+values win; managed organization restrictions remain outside its control. Family aliases are not accepted as
 exact IDs in these policies, preventing self-referencing alias definitions.
 
 Non-inherited policies and the session model picker are verified with Claude

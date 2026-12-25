@@ -181,6 +181,37 @@ def _model_picker(config: Config, provider: Provider, model: str, token: str) ->
     }
 
 
+def _merged(theirs: Any, ours: Any) -> Any:
+    if isinstance(theirs, dict) and isinstance(ours, dict):
+        return {**theirs, **{key: _merged(theirs.get(key), value) for key, value in ours.items()}}
+    if isinstance(theirs, list) and isinstance(ours, list):
+        return [*theirs, *(item for item in ours if item not in theirs)]
+    return ours
+
+
+def _with_user_settings(settings: dict[str, Any], extra: list[str]) -> tuple[dict[str, Any], list[str]]:
+    """Join the user's own ``--settings`` with the launcher's; Claude Code reads only the last one.
+
+    A value that cannot be read stays in the arguments, so that Claude Code reports it.
+    """
+    options = extra[: extra.index("--")] if "--" in extra else extra
+    places = [index for index, arg in enumerate(options) if arg == "--settings" or arg.startswith("--settings=")]
+    if not settings or not places:
+        return settings, extra
+    start = places[-1]
+    joined = extra[start].startswith("--settings=")
+    end = start + (1 if joined else 2)
+    value = extra[start].partition("=")[2] if joined else "".join(extra[start + 1 : end])
+    try:
+        text = value if value.lstrip().startswith("{") else user_path(value).read_text(encoding="utf-8-sig")
+        theirs = json.loads(text)
+    except (OSError, ValueError, RecursionError):
+        return settings, extra
+    if not isinstance(theirs, dict):
+        return settings, extra
+    return _merged(theirs, settings), [*extra[:start], *extra[end:]]
+
+
 def build_invocation(
     config: Config,
     provider: Provider,
@@ -245,6 +276,7 @@ def build_invocation(
     if cross_protocol or provider.upstream_reasoning not in ("auto", "provider_default"):
         env.update({"MAX_THINKING_TOKENS": "0", "CLAUDE_CODE_DISABLE_ADAPTIVE_THINKING": "1"})
         settings["alwaysThinkingEnabled"] = False
+    settings, extra = _with_user_settings(settings, extra)
     if settings:
         args += ["--settings", json.dumps(settings)]
     if effort != "default":
