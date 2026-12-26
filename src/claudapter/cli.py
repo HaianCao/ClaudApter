@@ -80,7 +80,7 @@ def _doctor(config: Config, args: argparse.Namespace) -> int:
         return 0 if all(item["passed"] for item in checks) else 1
     if not args.allow_live:
         if not get_token(config, provider.id):
-            raise ClaudapterError(f"No API key is saved for {provider.display_name}.")
+            raise ClaudapterError(f"No API key is saved for {provider.display_name}. Run claude-ca setup and paste it.")
         print("The settings are valid. Add --allow-live to send a test request, which may cost money.")
         return 0
     probe_messages(config, provider, args.model)

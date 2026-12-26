@@ -117,6 +117,5 @@ def cross_protocol_environment(prefix: list[str]) -> dict[str, str]:
     return {
         "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS": "1",
         "CLAUDE_CODE_DISABLE_STRUCTURED_OUTPUTS": "1",
-        "DISABLE_PROMPT_CACHING": "1",
         "ENABLE_TOOL_SEARCH": "false",
     }

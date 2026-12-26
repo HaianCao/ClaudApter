@@ -38,7 +38,7 @@ def _headers(config: Config, provider: Provider, *, token=_UNSET) -> dict[str, s
     if token is _UNSET:
         token = get_token(config, provider.id)
     if not token:
-        raise ClaudapterError(f"No API key is saved for {provider.display_name}.")
+        raise ClaudapterError(f"No API key is saved for {provider.display_name}. Run claude-ca setup and paste it.")
     token = checked_key(token)
     headers = {"accept": "application/json", "User-Agent": USER_AGENT}
     if provider.protocol == "messages":
@@ -53,7 +53,9 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, request, fp, code, msg, headers, newurl):
         if fp is not None:
             fp.close()
-        raise ClaudapterError("Provider redirected the API request; refusing to forward your key.")
+        raise ClaudapterError(
+            "The provider redirected the request to another address, so your key was not sent. Check the base URL."
+        )
 
 
 _OPENER = urllib.request.build_opener(_NoRedirect(), DeadlineHTTPHandler(), DeadlineHTTPSHandler())
@@ -112,16 +114,16 @@ def request_json(request: urllib.request.Request, timeout: float = 12, *, budget
             try:
                 declared_size = int(response.headers.get("Content-Length", "0"))
             except ValueError as exc:
-                raise ClaudapterError("Provider returned an invalid Content-Length header.") from exc
+                raise ClaudapterError(UNREADABLE_MODEL_LIST) from exc
             if declared_size > 8_000_000:
-                raise ClaudapterError("Provider response is too large.")
+                raise ClaudapterError("The provider's model list is too large. Enter the model ID yourself.")
             payload = response.read(8_000_001)
             budget.remaining()
             if len(payload) > 8_000_000:
-                raise ClaudapterError("Provider response is too large.")
+                raise ClaudapterError("The provider's model list is too large. Enter the model ID yourself.")
             data = _decode_json(payload)
             if not isinstance(data, dict | list):
-                raise ClaudapterError("Provider returned an invalid JSON object.")
+                raise ClaudapterError(UNREADABLE_MODEL_LIST)
             return data if isinstance(data, dict) else {"data": data}
     except urllib.error.HTTPError as exc:
         try:
@@ -132,8 +134,8 @@ def request_json(request: urllib.request.Request, timeout: float = 12, *, budget
         raise ClaudapterError(friendly_http_error(exc.code, body)) from None
     except OSError:
         raise ClaudapterError(UNREACHABLE) from None
-    except (ValueError, RecursionError, HTTPException) as exc:
-        raise ClaudapterError(f"Provider request failed: {type(exc).__name__}.") from None
+    except (ValueError, RecursionError, HTTPException):
+        raise ClaudapterError(UNREADABLE_MODEL_LIST) from None
 
 
 # Fields in which providers report token limits. Nothing is estimated: some providers report none.
@@ -296,7 +298,7 @@ def _direct_models(config, provider, headers, timeout, budget=None):
                 data = request_json(request, budget=active_budget)
                 entries = data.get("data")
                 if not isinstance(entries, list):
-                    raise ClaudapterError("Provider model catalog has no data array.")
+                    raise ClaudapterError(UNREADABLE_MODEL_LIST)
                 for entry in entries:
                     if isinstance(entry, dict) and isinstance(entry.get("id"), str) and entry["id"]:
                         name = entry.get("display_name") or entry.get("name")
@@ -312,7 +314,9 @@ def _direct_models(config, provider, headers, timeout, budget=None):
                     break  # The provider cannot name the next page; the models so far are still good.
                 cursor = next_cursor
     except (TimeoutError, ValueError):
-        raise ClaudapterError("Model discovery exceeded its total deadline or has an invalid timeout.") from None
+        raise ClaudapterError(
+            "The provider took too long to send its model list. Try again, or enter the model ID yourself."
+        ) from None
     return models
 
 

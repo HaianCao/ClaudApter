@@ -266,7 +266,7 @@ def load(path: Path | None = None) -> Config:
     except UnicodeDecodeError as exc:
         raise ClaudapterError(f"{path} is not UTF-8 text. Save it as UTF-8 in your editor.") from exc
     except (OSError, tomllib.TOMLDecodeError, TypeError, KeyError, ValueError) as exc:
-        raise ClaudapterError(f"Cannot load config: {exc}") from exc
+        raise ClaudapterError(f"Cannot read the settings in {path}: {exc}") from exc
 
 
 def save(config: Config) -> None:
