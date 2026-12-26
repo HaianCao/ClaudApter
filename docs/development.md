@@ -37,6 +37,6 @@ At start, ClaudApter runs `claude --version` to choose settings that this versio
 | Newer | Same settings, with a note in the terminal |
 | Older than 2.1.308, or unknown | Starts with basic settings and a note. A model set for subagents is refused |
 
-For a provider that speaks another API, ClaudApter turns off what cannot be translated: experimental beta features, structured outputs, prompt caching and tool search.
+For a provider that speaks another API, ClaudApter turns off what cannot be translated: experimental beta features, structured outputs and tool search.
 
 The list of tested versions is in `src/claudapter/harness.py`.
