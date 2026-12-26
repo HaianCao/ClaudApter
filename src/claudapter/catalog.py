@@ -130,7 +130,9 @@ def request_json(request: urllib.request.Request, timeout: float = 12, *, budget
             body = b""
         exc.close()
         raise ClaudapterError(friendly_http_error(exc.code, body)) from None
-    except (urllib.error.URLError, OSError, ValueError, UnicodeError, RecursionError, HTTPException) as exc:
+    except OSError:
+        raise ClaudapterError(UNREACHABLE) from None
+    except (ValueError, RecursionError, HTTPException) as exc:
         raise ClaudapterError(f"Provider request failed: {type(exc).__name__}.") from None
 
 
@@ -314,6 +316,24 @@ def _direct_models(config, provider, headers, timeout, budget=None):
     return models
 
 
+def _read_models(headers, read, error_type):
+    """Read a model list as an ordinary request, then as an Anthropic one if that gives nothing.
+
+    With ``anthropic-version`` some providers rename models, leave some out or
+    list none at all. Anthropic's own API refuses requests without it.
+    """
+    if "anthropic-version" not in headers:
+        return read(headers)
+    try:
+        models = read({name: value for name, value in headers.items() if name != "anthropic-version"})
+        if any(models):
+            return models
+    except error_type as error:
+        if UNREACHABLE in str(error):
+            raise
+    return read(headers)
+
+
 def store_catalog(config, provider_id, entry):
     path = cache_path(config)
     try:
@@ -338,20 +358,14 @@ def fetch_models(
         token = get_token(config, provider.id)
     headers = _headers(config, provider, token=token)
     identity = _identity(config, provider, token=token)
-    gateway_info = (
-        _gateway_models(config, provider, headers, budget, timeout=timeout)
-        if provider.execution_mode == "gateway"
-        else None
-    )
-    models = (
-        {
-            item["id"]: {"id": item["id"], "display_name": item["display_name"], **_present_limits(item)}
-            for item in gateway_info
-        }
-        if gateway_info is not None
-        else _direct_models(config, provider, headers, timeout, budget)
-    )
-    result = list(models.values())
+
+    def read(headers):
+        if provider.execution_mode != "gateway":
+            return list(_direct_models(config, provider, headers, timeout, budget).values())
+        items = _gateway_models(config, provider, headers, budget, timeout=timeout)
+        return [{"id": item["id"], "display_name": item["display_name"], **_present_limits(item)} for item in items]
+
+    result = _read_models(headers, read, ClaudapterError)
     entry = {"identity": identity, "saved_at": time.time(), "models": result}
     if cache_sink is not None:
         cache_sink(entry)
