@@ -1,11 +1,12 @@
 import io
 import json
+from contextlib import nullcontext
 from http.client import IncompleteRead
 from types import SimpleNamespace
 
 import pytest
 
-from claudapter import catalog
+from claudapter import catalog, settings_store
 from claudapter.config import Config, Provider
 from claudapter.errors import ClaudapterError
 
@@ -194,7 +195,7 @@ def test_corrupt_cache_replacement_is_atomic_and_cleans_temporary_file(tmp_path,
     original = b"{invalid"
     path.write_bytes(original)
     monkeypatch.setattr(catalog, "cache_path", lambda *args: path)
-    replace = catalog.os.replace
+    replace = settings_store.os.replace
     expected = {provider.id: {"models": []}}
     attempted = []
 
@@ -207,14 +208,15 @@ def test_corrupt_cache_replacement_is_atomic_and_cleans_temporary_file(tmp_path,
             raise PermissionError("synthetic replace failure")
         replace(source, target)
 
-    monkeypatch.setattr(catalog.os, "replace", publish)
+    monkeypatch.setattr(settings_store.os, "replace", publish)
+    monkeypatch.setattr(settings_store.time, "sleep", lambda seconds: None)
     catalog.store_catalog(config, provider.id, {"models": []})
-    assert len(attempted) == 1
+    assert len(set(attempted)) == 1
     if fail_replace:
         assert path.read_bytes() == original
     else:
         assert json.loads(path.read_text(encoding="utf-8")) == expected
-    assert not list(tmp_path.glob(".models-*.tmp"))
+    assert not list(tmp_path.glob(".settings-*"))
 
 
 @pytest.mark.parametrize("raw", INVALID)
@@ -251,3 +253,18 @@ def test_truncated_provider_response_has_typed_error_and_closes(tmp_path, monkey
         catalog.request_json(SimpleNamespace())
     assert "synthetic-partial" not in str(caught.value)
     assert response.closed
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        b'[{"id":"a"},{"id":"b"},7]',
+        b'{"data":[{"id":"a"},{"id":"b"}],"has_more":true}',
+        b'{"data":[{"id":"a"},{"id":"b"}],"has_more":true,"last_id":7}',
+    ],
+)
+def test_a_model_list_that_differs_from_anthropics_format_is_read(tmp_path, monkeypatch, raw):
+    config, provider = config_and_provider(tmp_path, monkeypatch)
+    response = SimpleNamespace(headers={}, read=lambda size: raw)
+    monkeypatch.setattr(catalog, "_OPENER", SimpleNamespace(open=lambda *args, **kwargs: nullcontext(response)))
+    assert [model["id"] for model in catalog.fetch_models(config, provider, token="synthetic")] == ["a", "b"]

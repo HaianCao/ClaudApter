@@ -1,10 +1,12 @@
+"""The settings page: its data, saving changes, and the local server behind it."""
+
 from __future__ import annotations
 
 import copy
-import json
 import secrets
 import threading
 import webbrowser
+from dataclasses import replace
 from http import HTTPStatus
 from pathlib import Path
 from typing import Any
@@ -25,18 +27,28 @@ from .config import (
     validate_model_limits,
     validate_provider_id,
 )
-from .connection_probe import check_connection
+from .connection_probe import check_connection, find_api
 from .credentials import env_path, get_token, remove_token, store_token
 from .errors import ClaudapterError
-from .gateway_options import validate_gateway_limits, validate_gateway_runtime
+from .gateway_options import diagnostic_report, validate_gateway_limits, validate_gateway_runtime
 from .http_deadline import Deadline
 from .launcher import launch, preflight
+from .model_selection import model_status
 from .settings_store import SettingsGuard, atomic_bytes
-from .web_http import SetupHTTPServer as ThreadingHTTPServer
-from .web_http import SetupRequestHandler as BaseHTTPRequestHandler
-from .web_security import local_request, token_matches
+from .web_http import SettingsHandler, SetupHTTPServer, render_page
 
-_HTML = Path(__file__).with_name("web_template.html").read_text(encoding="utf-8")
+#: How the shared page differs between the two launchers.
+_APP: dict[str, object] = {
+    "command": "claude-ca",
+    "header": "X-Claudapter-Token",
+    "themeKey": "claudapter-theme",
+    "native": "messages",
+    "efforts": ["default", "low", "medium", "high", "xhigh", "max"],
+    "effortDefault": "default",
+    "effortKey": "effort",
+    "choiceKey": "effort",
+}
+_HTML = render_page(Path(__file__).with_name("web_template.html"), "ClaudApter", "Claude Code", _APP)
 
 
 def public_config(config: Config) -> dict[str, Any]:
@@ -114,22 +126,56 @@ def probe_urls(base_url: str, protocol: str) -> tuple[str, str]:
     return prefix + "/models", prefix + ("/chat/completions" if protocol == "chat" else "/responses")
 
 
-def detect_connection(config: Config, body: dict, probe=check_connection) -> tuple[dict, list[str]]:
-    """Resolve ``auth_mode: auto`` (Bearer, else x-api-key) before saving a provider.
-
-    Uses the pasted key, or the saved one when editing. Never generates text.
-    A key both auth styles reject is an error; anything else is saved with notes.
-    """
-    if str(body.get("auth_mode", "")) != "auto":
-        return body, []
-    body = {**body, "auth_mode": "bearer"}
-    protocol = str(body.get("protocol", "messages"))
+def _entered_or_saved_key(config: Config, body: dict) -> str:
     token = str(body.get("api_key") or "")
     if not token:
         try:
             token = get_token(config, validate_provider_id(str(body.get("id", "")).strip()))
         except ClaudapterError:
             token = ""
+    return token
+
+
+def _detect_api(config: Config, body: dict, probe) -> tuple[dict, list[str]]:
+    """Resolve ``protocol: auto``: find the provider's API, address and key header."""
+    native = next(iter(_PROTOCOL_LABELS))
+    token = _entered_or_saved_key(config, body)
+    if not token:
+        return {**body, "protocol": native, "auth_mode": "bearer"}, [
+            f"Without an API key the provider API cannot be found, so {_PROTOCOL_LABELS[native]} was assumed."
+        ]
+    try:
+        base_url, protocol, result = find_api(str(body.get("base_url", "")), token, _PROTOCOL_LABELS, probe_urls, probe)
+    except ClaudapterError:
+        return {**body, "protocol": native, "auth_mode": "bearer"}, []  # Saving reports the invalid URL.
+    if result.key_rejected:
+        raise ClaudapterError(result.notes[-1])
+    body = {**body, "base_url": base_url, "protocol": protocol or native}
+    if body.get("auth_mode") in (None, "", "auto"):
+        body["auth_mode"] = result.auth_mode or "bearer"
+    notes = list(result.notes)
+    if result.official_client_only:
+        body["execution_mode"] = "direct"
+    elif protocol is not None:
+        notes.insert(0, f"Found the {_PROTOCOL_LABELS[protocol]} API at {base_url}.")
+        if protocol != native or body["auth_mode"] == "api_key":
+            body["execution_mode"] = "gateway"
+    return body, notes
+
+
+def detect_connection(config: Config, body: dict, probe=check_connection) -> tuple[dict, list[str]]:
+    """Resolve ``auth_mode: auto`` (Bearer, else x-api-key) before saving a provider.
+
+    Uses the pasted key, or the saved one when editing. Never generates text.
+    A key both auth styles reject is an error; anything else is saved with notes.
+    """
+    if body.get("protocol") == "auto":
+        return _detect_api(config, body, probe)
+    if str(body.get("auth_mode", "")) != "auto":
+        return body, []
+    body = {**body, "auth_mode": "bearer"}
+    protocol = str(body.get("protocol", "messages"))
+    token = _entered_or_saved_key(config, body)
     try:
         models_url, endpoint_url = probe_urls(str(body.get("base_url", "")), protocol)
     except ClaudapterError:
@@ -154,159 +200,164 @@ def detect_connection(config: Config, body: dict, probe=check_connection) -> tup
     return body, notes
 
 
+def save_provider(config: Config, body: dict) -> None:
+    """Add or change the provider the page's form describes."""
+    provider_id = validate_provider_id(str(body.get("id", "")).strip())
+    display_name = str(body.get("display_name", "")).strip()
+    if not display_name:
+        raise ClaudapterError("Display name is required.")
+    old_provider = config.providers.get(provider_id)
+    mode = str(body.get("auth_mode", old_provider.auth_mode if old_provider else "bearer"))
+    if mode not in {"bearer", "api_key"}:
+        raise ClaudapterError("Choose Bearer token or API key authentication.")
+    default_model = str(body.get("default_model", "")).strip() or (old_provider.default_model if old_provider else "")
+    execution_mode = str(body.get("execution_mode", old_provider.execution_mode if old_provider else "gateway"))
+    protocol = str(body.get("protocol", old_provider.protocol if old_provider else "messages"))
+    if "execution_mode" not in body and protocol != "messages":
+        execution_mode = "gateway"
+    if old_provider and execution_mode != "gateway":
+        # Direct connections cannot carry gateway settings.
+        old_provider = replace(
+            old_provider,
+            gateway_limits={},
+            gateway_runtime={},
+            capabilities_file="",
+            require_verified_capabilities=False,
+            upstream_reasoning="auto",
+        )
+    upstream_reasoning = str(
+        body.get("upstream_reasoning", old_provider.upstream_reasoning if old_provider else "auto")
+    )
+    capabilities_file, require_verified = validate_capability_settings(
+        body.get("capabilities_file", old_provider.capabilities_file if old_provider else ""),
+        body.get(
+            "require_verified_capabilities",
+            old_provider.require_verified_capabilities if old_provider else False,
+        ),
+        execution_mode,
+    )
+    provider = Provider(
+        provider_id,
+        display_name,
+        validate_base_url(str(body.get("base_url", "")), protocol),
+        mode,
+        default_model,
+        execution_mode,
+        protocol,
+        upstream_reasoning,
+        capabilities_file,
+        require_verified,
+    )
+    provider.gateway_limits = validate_gateway_limits(
+        body.get("gateway_limits", old_provider.gateway_limits if old_provider else {}), execution_mode
+    )
+    provider.gateway_runtime = validate_gateway_runtime(
+        body.get("gateway_runtime", old_provider.gateway_runtime if old_provider else {}),
+        execution_mode,
+    )
+    provider.agent_models = validate_agent_models(
+        body.get("agent_models", old_provider.agent_models if old_provider else {"policy": "selected"})
+    )
+    provider.model_limits = validate_model_limits(
+        body.get("model_limits", old_provider.model_limits if old_provider else {})
+    )
+    updated = copy.deepcopy(config)
+    updated.providers[provider_id] = provider
+    persist_provider_change(config, updated, provider_id, str(body["api_key"]) if body.get("api_key") else None)
+
+
+def _configured(config: Config, provider_id: str) -> Provider:
+    provider = config.providers.get(provider_id)
+    if not provider:
+        raise ClaudapterError("Choose a configured provider.")
+    return provider
+
+
+def _choice(config: Config, body: dict) -> tuple[Provider, str, str]:
+    """The provider, model and effort chosen on the page."""
+    provider = _configured(config, str(body.get("provider", "")))
+    return provider, str(body.get("model", "")).strip(), str(body.get("effort", "default"))
+
+
+def save_default(config: Config, body: dict) -> None:
+    provider, model, effort = _choice(config, body)
+    if not model or effort not in EFFORTS:
+        raise ClaudapterError("Choose a model and valid effort level.")
+    updated = copy.deepcopy(config)
+    updated.default_provider, updated.default_model, updated.default_effort = provider.id, model, effort
+    # Also used by `-p` when another provider is the default.
+    updated.providers[provider.id].default_model = model
+    persist_provider_change(config, updated, provider.id, None)
+
+
+def remove_provider(config: Config, provider_id: str) -> None:
+    updated = copy.deepcopy(config)
+    del updated.providers[provider_id]
+    if updated.default_provider == provider_id:
+        updated.default_provider = updated.default_model = ""
+    persist_provider_change(config, updated, provider_id, "")
+
+
 def serve(config: Config) -> int:
-    token = secrets.token_urlsafe(32)
+    """Run the page until it is closed or starts Claude Code; returns the exit code."""
+    session_token = secrets.token_urlsafe(32)
     requested_run: tuple[Provider, str, str] | None = None
     state_lock = threading.RLock()
     guard = SettingsGuard(config.path or config_path())
     refreshes = set()
 
-    class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *_args):
-            pass
+    class Handler(SettingsHandler):
+        page = _HTML
+        brand = "ClaudApter"
+        token = session_token
+        token_header = str(_APP["header"])
 
-        def _json(self, value: dict, status: int = 200):
-            body = json.dumps(value, ensure_ascii=False).encode("utf-8")
-            self.send_response(status)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-
-        def _authorized(self) -> bool:
-            return local_request(self.headers, server.server_port) and token_matches(
-                self.headers.get("X-Claudapter-Token", ""), token
-            )
-
-        def _body(self) -> dict:
+        def _get(self, path: str, query: dict[str, str]) -> None:
+            wanted = query.get("provider", "")
             try:
-                size = int(self.headers.get("Content-Length", "0"))
-                if size < 1 or size > 64_000:
-                    raise ValueError("Invalid request size")
-                body = json.loads(self.rfile.read(size))
-                if not isinstance(body, dict):
-                    raise ClaudapterError("Request body must be a JSON object.")
-                return body
-            except RecursionError:
-                raise ClaudapterError("JSON request nesting is too deep.") from None
-            except (ValueError, json.JSONDecodeError) as exc:
-                raise ClaudapterError("Invalid JSON request.") from exc
-
-        def _provider(self, value: str) -> Provider:
-            provider = config.providers.get(value)
-            if not provider:
-                raise ClaudapterError("Choose a configured provider.")
-            return provider
-
-        def do_GET(self):
-            if not local_request(self.headers, server.server_port):
-                self._json({"error": "Setup is local-only."}, HTTPStatus.FORBIDDEN)
-                return
-            parsed = urlsplit(self.path)
-            if parsed.path == "/":
-                supplied = parse_qs(parsed.query).get("token", [""])[0]
-                if not token_matches(supplied, token):
-                    self._json({"error": "Unauthorized"}, HTTPStatus.FORBIDDEN)
-                    return
-                page = _HTML.replace("__SESSION_TOKEN__", token).encode("utf-8")
-                self.send_response(200)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
-                self.send_header("Cache-Control", "no-store")
-                self.send_header("Referrer-Policy", "no-referrer")
-                self.send_header(
-                    "Content-Security-Policy",
-                    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
-                )
-                self.send_header("X-Content-Type-Options", "nosniff")
-                self.send_header("X-Frame-Options", "DENY")
-                self.send_header("Content-Length", str(len(page)))
-                self.end_headers()
-                self.wfile.write(page)
-                return
-            if parsed.path in {
-                "/assets/ClaudApter_black.png",
-                "/assets/ClaudApter_white.png",
-                "/assets/ClaudApter_black_icon.png",
-                "/assets/ClaudApter_white_icon.png",
-            }:
-                asset_name = parsed.path.rsplit("/", 1)[-1]
-                packaged = Path(__file__).with_name("assets") / asset_name
-                source = Path(__file__).resolve().parents[2] / "assets" / asset_name
-                asset_path = packaged if packaged.is_file() else source
-                if not asset_path.is_file():
-                    self._json({"error": "Brand asset not found"}, HTTPStatus.NOT_FOUND)
-                    return
-                payload = asset_path.read_bytes()
-                self.send_response(200)
-                self.send_header("Content-Type", "image/png")
-                self.send_header("Cache-Control", "public, max-age=3600")
-                self.send_header("X-Content-Type-Options", "nosniff")
-                self.send_header("Content-Length", str(len(payload)))
-                self.end_headers()
-                try:
-                    self.wfile.write(payload)
-                except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
-                    pass  # A closed tab can cancel an in-flight brand asset.
-                return
-            if not self._authorized():
-                self._json({"error": "Unauthorized"}, HTTPStatus.FORBIDDEN)
-                return
-            try:
-                if parsed.path == "/api/config":
+                if path == "/api/config":
                     with state_lock:
                         self._json(public_config(config))
-                elif parsed.path == "/api/diagnostics":
-                    from .gateway_options import diagnostic_report
-
-                    provider = self._provider(parse_qs(parsed.query).get("provider", [""])[0])
-                    self._json(diagnostic_report(config.path or config_path(), provider))
-                elif parsed.path == "/api/models":
-                    with state_lock:
-                        provider = self._provider(parse_qs(parsed.query).get("provider", [""])[0])
-                    models, stale = cached_models(config, provider)
+                elif path == "/api/diagnostics":
+                    self._json(diagnostic_report(config.path or config_path(), _configured(config, wanted)))
+                elif path == "/api/models":
+                    models, stale = cached_models(config, _configured(config, wanted))
                     self._json({"models": models, "stale": stale})
-                elif parsed.path == "/api/model-status":
-                    from .model_selection import model_status
-
-                    query = parse_qs(parsed.query)
-                    provider = self._provider(query.get("provider", [""])[0])
-                    model = query.get("model", [""])[0]
+                elif path == "/api/model-status":
+                    model = query.get("model", "")
                     if len(model) > 512:
                         raise ClaudapterError("Model ID is too long.")
-                    self._json(model_status(config, provider, model))
+                    self._json(model_status(config, _configured(config, wanted), model))
                 else:
-                    self._json({"error": "Not found"}, HTTPStatus.NOT_FOUND)
+                    self._error("Not found", HTTPStatus.NOT_FOUND)
             except (ClaudapterError, OSError) as exc:
-                self._json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+                self._error(exc)
 
-        def do_POST(self):
+        def do_POST(self) -> None:
             if not self._authorized():
-                self._json({"error": "Unauthorized"}, HTTPStatus.FORBIDDEN)
+                self._error("Unauthorized", HTTPStatus.FORBIDDEN)
                 return
+            path = urlsplit(self.path).path
+            notes: list[str] = []
             try:
                 self.connection.settimeout(15)
                 body = self._body()
-                if urlsplit(self.path).path == "/api/models/refresh":
+                if path == "/api/models/refresh":
                     self._refresh(body)
                     return
-                self._notes: list[str] = []
-                if urlsplit(self.path).path == "/api/provider":
+                if path == "/api/provider":
                     # Network checks run before taking the settings lock.
-                    body, self._notes = detect_connection(config, body)
+                    body, notes = detect_connection(config, body)
                 with state_lock, guard.edit():
-                    self._post(body)
+                    self._post(path, body, notes)
             except TimeoutError:
-                self._json({"error": "Setup request timed out."}, HTTPStatus.REQUEST_TIMEOUT)
+                self._error("Setup request timed out.", HTTPStatus.REQUEST_TIMEOUT)
             except ClaudapterError as exc:
-                self._json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+                self._error(exc)
             except (OSError, ValueError):
-                self._json(
-                    {
-                        "error": "Could not save settings. Reopen setup if settings changed elsewhere; check local storage permissions."
-                    },
-                    HTTPStatus.BAD_REQUEST,
+                self._error(
+                    "Could not save settings. Reopen setup if settings changed elsewhere; "
+                    "check local storage permissions."
                 )
 
         def _refresh(self, body):
@@ -329,7 +380,9 @@ def serve(config: Config) -> int:
                     current = config.providers.get(provider.id)
                     if (
                         requested_run is not None
-                        or current != provider
+                        or current is None
+                        # Choosing a default model does not affect the model list.
+                        or replace(current, default_model=provider.default_model) != provider
                         or _identity(config, current) != identity
                         or (entries and entries[0]["identity"] != identity)
                     ):
@@ -341,140 +394,53 @@ def serve(config: Config) -> int:
                 with state_lock:
                     refreshes.discard(budget)
 
-        def _post(self, body):
+        def _post(self, path: str, body: dict, notes: list[str]) -> None:
             nonlocal requested_run
-            if not self._authorized():
-                self._json({"error": "Unauthorized"}, HTTPStatus.FORBIDDEN)
-                return
-            path = urlsplit(self.path).path
-            state_lock.acquire()
             try:
                 if path == "/api/provider":
-                    provider_id = validate_provider_id(str(body.get("id", "")).strip())
-                    display_name = str(body.get("display_name", "")).strip()
-                    if not display_name:
-                        raise ClaudapterError("Display name is required.")
-                    mode = str(body.get("auth_mode", "bearer"))
-                    if mode not in {"bearer", "api_key"}:
-                        raise ClaudapterError("Choose Bearer token or API key authentication.")
-                    old_provider = config.providers.get(provider_id)
-                    default_model = str(body.get("default_model", "")).strip() or (
-                        old_provider.default_model if old_provider else ""
-                    )
-                    execution_mode = str(
-                        body.get("execution_mode", old_provider.execution_mode if old_provider else "gateway")
-                    )
-                    protocol = str(body.get("protocol", old_provider.protocol if old_provider else "messages"))
-                    upstream_reasoning = str(
-                        body.get("upstream_reasoning", old_provider.upstream_reasoning if old_provider else "auto")
-                    )
-                    capabilities_file, require_verified = validate_capability_settings(
-                        body.get("capabilities_file", old_provider.capabilities_file if old_provider else ""),
-                        body.get(
-                            "require_verified_capabilities",
-                            old_provider.require_verified_capabilities if old_provider else False,
-                        ),
-                        execution_mode,
-                    )
-                    provider = Provider(
-                        provider_id,
-                        display_name,
-                        validate_base_url(str(body.get("base_url", "")), protocol),
-                        mode,
-                        default_model,
-                        execution_mode,
-                        protocol,
-                        upstream_reasoning,
-                        capabilities_file,
-                        require_verified,
-                    )
-                    provider.gateway_limits = validate_gateway_limits(
-                        body.get("gateway_limits", old_provider.gateway_limits if old_provider else {}), execution_mode
-                    )
-                    provider.gateway_runtime = validate_gateway_runtime(
-                        body.get("gateway_runtime", old_provider.gateway_runtime if old_provider else {}),
-                        execution_mode,
-                    )
-                    provider.agent_models = validate_agent_models(
-                        body.get("agent_models", old_provider.agent_models if old_provider else {"policy": "selected"})
-                    )
-                    provider.model_limits = validate_model_limits(
-                        body.get("model_limits", old_provider.model_limits if old_provider else {})
-                    )
-                    updated = copy.deepcopy(config)
-                    updated.providers[provider_id] = provider
-                    persist_provider_change(
-                        config, updated, provider_id, str(body["api_key"]) if body.get("api_key") else None
-                    )
-                    self._json({**public_config(config), "notes": getattr(self, "_notes", [])})
-                    return
-                if path == "/api/default":
-                    provider = self._provider(str(body.get("provider", "")))
-                    model = str(body.get("model", "")).strip()
-                    effort = str(body.get("effort", "default"))
-                    if not model or effort not in EFFORTS:
-                        raise ClaudapterError("Choose a model and valid effort level.")
-                    updated = copy.deepcopy(config)
-                    updated.default_provider, updated.default_model, updated.default_effort = provider.id, model, effort
-                    save(updated)
-                    config.default_provider, config.default_model, config.default_effort = provider.id, model, effort
+                    save_provider(config, body)
+                    self._json({**public_config(config), "notes": notes})
+                elif path == "/api/default":
+                    save_default(config, body)
                     self._json(public_config(config))
-                    return
-                if path == "/api/run":
-                    provider = self._provider(str(body.get("provider", "")))
-                    model = str(body.get("model", "")).strip()
-                    effort = str(body.get("effort", "default"))
-                    preflight(config, provider, model, effort)
-                    requested_run = provider, model, effort
+                elif path == "/api/run":
+                    choice = _choice(config, body)
+                    preflight(config, *choice)
+                    requested_run = choice
                     self._json({"ready": True})
                     threading.Thread(target=server.shutdown, daemon=True).start()
-                    return
-                self._json({"error": "Not found"}, HTTPStatus.NOT_FOUND)
+                else:
+                    self._error("Not found", HTTPStatus.NOT_FOUND)
             except TimeoutError:
-                raise  # The outer POST boundary sends the shared 408 contract.
+                raise  # do_POST answers it with 408.
             except (ClaudapterError, OSError) as exc:
-                self._json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
-            finally:
-                state_lock.release()
+                self._error(exc)
 
-        def do_DELETE(self):
+        def do_DELETE(self) -> None:
             if not self._authorized():
-                self._json({"error": "Unauthorized"}, HTTPStatus.FORBIDDEN)
+                self._error("Unauthorized", HTTPStatus.FORBIDDEN)
                 return
             try:
                 with state_lock, guard.edit():
-                    self._delete()
+                    self._delete(parse_qs(urlsplit(self.path).query).get("provider", [""])[0])
             except (OSError, ValueError):
-                self._json(
-                    {"error": "Could not remove provider. Reopen setup if settings changed elsewhere."},
-                    HTTPStatus.BAD_REQUEST,
-                )
+                self._error("Could not remove provider. Reopen setup if settings changed elsewhere.")
 
-        def _delete(self):
-            if not self._authorized():
-                self._json({"error": "Unauthorized"}, HTTPStatus.FORBIDDEN)
+        def _delete(self, provider_id: str) -> None:
+            if provider_id not in config.providers:
+                self._error("Unknown provider", HTTPStatus.NOT_FOUND)
                 return
-            provider_id = parse_qs(urlsplit(self.path).query).get("provider", [""])[0]
-            state_lock.acquire()
             try:
-                if provider_id not in config.providers:
-                    self._json({"error": "Unknown provider"}, HTTPStatus.NOT_FOUND)
-                    return
-                updated = copy.deepcopy(config)
-                del updated.providers[provider_id]
-                if updated.default_provider == provider_id:
-                    updated.default_provider = updated.default_model = ""
-                persist_provider_change(config, updated, provider_id, "")
+                remove_provider(config, provider_id)
                 self._json(public_config(config))
             except (ClaudapterError, OSError) as exc:
-                self._json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
-            finally:
-                state_lock.release()
+                self._error(exc)
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    server.daemon_threads = True
-    url = f"http://127.0.0.1:{server.server_port}/?token={token}"
+    server = SetupHTTPServer(("127.0.0.1", 0), Handler)
+    Handler.port = server.server_port
+    url = f"http://127.0.0.1:{server.server_port}/?token={session_token}"
     print("ClaudApter setup is open in your browser. Press Ctrl+C to stop it.")
+    print(f"If no page opened, use this address on this computer: {url}", flush=True)
     webbrowser.open(url)
     try:
         server.serve_forever()

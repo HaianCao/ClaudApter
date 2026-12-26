@@ -40,13 +40,13 @@ class WebTests(unittest.TestCase):
             self.assertEqual(get_token(config, "demo"), "old-secret")
 
     def test_brand_uses_full_artwork_and_icon_favicon_for_both_themes(self):
-        self.assertIn('id="brandLogo" src="/assets/ClaudApter_black.png"', _HTML)
+        self.assertIn('id="brandLogo" class="logo" src="/assets/ClaudApter_black.png"', _HTML)
         self.assertIn('id="favicon" rel="icon" type="image/png" href="/assets/ClaudApter_black_icon.png"', _HTML)
-        self.assertIn("`/assets/ClaudApter_${light?'white':'black'}.png`", _HTML)
-        self.assertIn("`/assets/ClaudApter_${light?'white':'black'}_icon.png`", _HTML)
+        self.assertIn("`/assets/ClaudApter_${light ? 'white' : 'black'}.png`", _HTML)
+        self.assertIn("`/assets/ClaudApter_${light ? 'white' : 'black'}_icon.png`", _HTML)
 
     def test_provider_editor_is_inline_instead_of_a_modal(self):
-        self.assertIn('<form id="providerForm" class="form hidden">', _HTML)
+        self.assertIn('<form id="providerForm" class="form" hidden>', _HTML)
         self.assertNotIn("<dialog", _HTML)
         self.assertNotIn("showModal()", _HTML)
         element_ids = set(re.findall(r'id="([^"]+)"', _HTML))
@@ -81,7 +81,7 @@ class WebTests(unittest.TestCase):
                     with urlopen(url, timeout=5) as response:
                         self.assertIn("img-src 'self'", response.headers.get("Content-Security-Policy", ""))
                         page = response.read().decode()
-                    token = re.search(r"const TOKEN='([^']+)'", page).group(1)
+                    token = re.search(r"const SESSION_TOKEN = '([^']+)'", page).group(1)
                     with self.assertRaises(HTTPError) as unauthorized:
                         urlopen(url.split("?", 1)[0] + "api/diagnostics?provider=demo", timeout=5)
                     self.assertEqual(unauthorized.exception.code, 403)

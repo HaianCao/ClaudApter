@@ -32,7 +32,7 @@ class CatalogTests(unittest.TestCase):
         response.headers = {"Content-Length": "not-a-number"}
         with (
             patch("claudapter.catalog._OPENER.open", return_value=response),
-            self.assertRaisesRegex(ClaudapterError, "Content-Length"),
+            self.assertRaisesRegex(ClaudapterError, "readable model list"),
         ):
             request_json(None)
 

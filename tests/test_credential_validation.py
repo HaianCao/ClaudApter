@@ -48,7 +48,7 @@ def test_invalid_existing_key_fails_preflight_and_discovery_but_setup_can_recove
         monkeypatch.setenv(name, invalid)
     provider = Provider("fixture", "Fixture", "https://example.test/v1", execution_mode=mode)
     config = Config({"fixture": provider}, path=tmp_path / "config.toml")
-    monkeypatch.setattr("claudapter.launcher.shutil.which", lambda _: "claude.exe")
+    monkeypatch.setattr("claudapter.command.shutil.which", lambda _: "claude.exe")
     before = path.read_bytes() if path.exists() else None
     with patch("claudapter.launcher.subprocess.run") as child, patch("claudapter.catalog.request_json") as request:
         with pytest.raises(ClaudapterError, match="control characters"):

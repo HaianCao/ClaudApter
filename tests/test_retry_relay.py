@@ -125,12 +125,26 @@ class RelayTests(unittest.TestCase):
         self.assertEqual(headers.get("x-should-retry"), "false")
         self.assertIn("not retried: model_not_found", self.log())
 
+    def test_claude_code_is_told_about_a_wait_and_the_next_request_continues_it(self):
+        upstream = Upstream((529, "application/json", BUSY), (200, "text/event-stream", OK_STREAM))
+        url = self.relay(upstream, delay_seconds=3)
+        watched = b'{"model":"m","stream":true,"tools":[{"name":"Bash"}],"messages":[]}'
+        status, body, headers = call(url, watched)
+        self.assertEqual((status, headers["Retry-After"], headers["x-should-retry"]), (503, "3", "true"))
+        self.assertIn("The model is busy (HTTP 529): Overloaded.", json.loads(body)["error"]["message"])
+        self.assertEqual(len(upstream.requests), 1)
+        self.assertEqual(call(url, watched)[:2], (200, OK_STREAM))
+        self.assertEqual(len(upstream.requests), 2)
+        self.assertIn("succeeded after 1 retries", self.log())
+
     def test_exhausted_retries_and_give_up_window(self):
         upstream = Upstream((503, "application/json", BUSY))
         url = self.relay(upstream, max_retries=2)
-        self.assertEqual(call(url)[0], 503)
+        status, body, _ = call(url)
+        self.assertEqual(status, 422)
+        self.assertIn("The model is busy (HTTP 503): Overloaded. Try again later", json.loads(body)["error"]["message"])
         self.assertEqual(len(upstream.requests), 3)
-        self.assertEqual(call(url)[0], 503)  # The CLI's immediate follow-up.
+        self.assertEqual(call(url)[0], 422)  # The CLI's immediate follow-up.
         self.assertEqual(len(upstream.requests), 4)
         self.assertIn("gave up after 2 retries", self.log())
         self.assertIn("passed through", self.log())
@@ -150,7 +164,7 @@ class RelayTests(unittest.TestCase):
 
     def test_failed_stream_becomes_the_matching_http_error_when_retries_run_out(self):
         upstream = Upstream((200, "text/event-stream", sse(START, OVERLOADED)))
-        status, body, headers = call(self.relay(upstream, max_retries=1))
+        status, body, headers = call(self.relay(upstream, max_retries=1), b'{"model":"m"}')
         self.assertEqual(status, 529)
         self.assertEqual(json.loads(body)["error"]["type"], "overloaded_error")
         self.assertEqual(headers.get("x-should-retry"), "false")
@@ -163,8 +177,8 @@ class RelayTests(unittest.TestCase):
             f"http://127.0.0.1:{port}/api", RetryPolicy(max_retries=2, delay_seconds=0, jitter=0), "messages"
         ) as relay:
             status, body, _headers = call(relay.base_url)
-        self.assertEqual(status, 502)
-        self.assertIn("unreachable after 2 retries", json.loads(body)["error"]["message"])
+        self.assertEqual(status, 422)
+        self.assertIn("The provider cannot be reached.", json.loads(body)["error"]["message"])
 
     def test_cancelled_request_stops_waiting(self):
         upstream = Upstream((503, "application/json", BUSY))
@@ -245,7 +259,7 @@ class RetryConfigTests(unittest.TestCase):
             config = Config({"demo": provider}, path=Path(directory) / "config.toml")
             store_token(config, "demo", "secret")
             with (
-                patch("claudapter.launcher.shutil.which", return_value="claude.exe"),
+                patch("claudapter.command.shutil.which", return_value="claude.exe"),
                 patch.dict("os.environ", {}, clear=False) as environ,
             ):
                 environ.pop("API_TIMEOUT_MS", None)

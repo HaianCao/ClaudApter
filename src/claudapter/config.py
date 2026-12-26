@@ -1,8 +1,9 @@
+"""ClaudApter's ``config.toml``: its data classes, checks, loading and saving."""
+
 from __future__ import annotations
 
 import os
 import re
-import tempfile
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -15,6 +16,7 @@ except ImportError:  # A broken install must still open the setup page.
 
 from .errors import ClaudapterError
 from .provider_url import normalize_base_url
+from .settings_store import atomic_bytes, user_path
 from .toml_text import toml_value
 
 
@@ -107,7 +109,7 @@ def _xdg_home(variable: str, default: str) -> Path:
 def config_path() -> Path:
     override = os.environ.get("CLAUDE_CA_CONFIG")
     if override:
-        return Path(override).expanduser().resolve()
+        return user_path(override).resolve()
     appdata = os.environ.get("APPDATA")
     root = Path(appdata) if appdata else _xdg_home("XDG_CONFIG_HOME", ".config")
     return root / "claudapter" / "config.toml"
@@ -116,7 +118,7 @@ def config_path() -> Path:
 def cache_path(config: Config | None = None) -> Path:
     override = os.environ.get("CLAUDE_CA_CACHE")
     if override:
-        return Path(override).expanduser().resolve()
+        return user_path(override).resolve()
     if config and config.path and config.path != config_path():
         return config.path.with_name("models-cache.json")
     local = os.environ.get("LOCALAPPDATA")
@@ -229,7 +231,8 @@ def load(path: Path | None = None) -> Config:
     if not path.exists():
         return Config(path=path)
     try:
-        raw = tomllib.loads(path.read_text(encoding="utf-8"))
+        # Editors on Windows may put a byte order mark in front.
+        raw = tomllib.loads(path.read_text(encoding="utf-8-sig"))
         if type(raw.get("schema_version")) is not int or raw["schema_version"] != 1:
             raise ClaudapterError("Unsupported config schema version.")
         defaults = raw.get("defaults", {})
@@ -260,8 +263,10 @@ def load(path: Path | None = None) -> Config:
         )
         validate(config)
         return config
-    except (OSError, UnicodeError, tomllib.TOMLDecodeError, TypeError, KeyError, ValueError) as exc:
-        raise ClaudapterError(f"Cannot load config: {exc}") from exc
+    except UnicodeDecodeError as exc:
+        raise ClaudapterError(f"{path} is not UTF-8 text. Save it as UTF-8 in your editor.") from exc
+    except (OSError, tomllib.TOMLDecodeError, TypeError, KeyError, ValueError) as exc:
+        raise ClaudapterError(f"Cannot read the settings in {path}: {exc}") from exc
 
 
 def save(config: Config) -> None:
@@ -276,7 +281,7 @@ def save(config: Config) -> None:
         f"effort = {toml_value(config.default_effort, ensure_ascii=True)}",
     ]
     if config.retry:
-        # Written as the user set it (0.1.x wrote this table too).
+        # Written as the user set it.
         lines += ["", "[retry]"] + [f"{key} = {toml_value(config.retry[key])}" for key in sorted(config.retry)]
     for provider in config.providers.values():
         lines += ["", "[[providers]]"]
@@ -316,16 +321,5 @@ def save(config: Config) -> None:
         if provider.model_limits:
             limits = validate_model_limits(provider.model_limits)
             lines.append("model_limits = { " + ", ".join(f"{key} = {limits[key]}" for key in sorted(limits)) + " }")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            "w", encoding="utf-8", dir=path.parent, prefix=".config-", suffix=".tmp", delete=False
-        ) as stream:
-            temporary = Path(stream.name)
-            stream.write("\n".join(lines) + "\n")
-        os.replace(temporary, path)
-    finally:
-        if temporary and temporary.exists():
-            temporary.unlink()
+    atomic_bytes(path, ("\n".join(lines) + "\n").encode("utf-8"))
     config.path = path

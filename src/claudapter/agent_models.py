@@ -1,7 +1,7 @@
 """Explicit session policy for Claude auxiliary and subagent models."""
 
 from .errors import ClaudapterError
-from .harness import detect_version, require_schema
+from .harness import detect_version, require_schema, schema_supported
 
 ROLES = ("haiku", "sonnet", "opus", "fable")
 _ALIASES = {"default", "inherit", "haiku", "sonnet", "opus", "fable", "opusplan"}
@@ -47,12 +47,16 @@ def agent_environment(prefix, options, model):
     policy = options.get("policy", "inherit")
     if policy == "inherit":
         return {}
-    require_schema(detect_version(prefix), "Agent model overrides", ClaudapterError)
+    version = detect_version(prefix)
+    # Setup saves "selected" by itself, so it never stops a launch: a Claude Code that does not know
+    # these variables ignores them.
+    if policy == "custom" or schema_supported(version):
+        require_schema(version, "Agent model overrides", ClaudapterError)
     selected = _model(model)
     managed = {f"ANTHROPIC_DEFAULT_{role.upper()}_MODEL": options.get(role, selected) for role in ROLES}
     managed["CLAUDE_CODE_SUBAGENT_MODEL"] = options.get("default", selected)
-    # Selected explicitly overrides custom agent model definitions. Custom uses
-    # the CLI's normal invocation/frontmatter/default precedence instead.
+    # "selected" overrides the models in agent definitions; "custom" follows Claude Code's own order
+    # of precedence.
     managed["CLAUDE_CODE_SUBAGENT_MODEL_FORCE"] = "1" if policy == "selected" else "0"
     return managed
 

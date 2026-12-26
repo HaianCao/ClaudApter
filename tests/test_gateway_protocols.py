@@ -33,7 +33,7 @@ def test_cross_protocol_launcher_settings_are_child_only(tmp_path):
     provider = Provider("demo", "Demo", "https://example.test/v1", execution_mode="gateway", protocol="chat")
     config = Config({"demo": provider}, path=tmp_path / "config.toml")
     with (
-        patch("claudapter.launcher.shutil.which", return_value="claude.exe"),
+        patch("claudapter.command.shutil.which", return_value="claude.exe"),
         patch("claudapter.launcher.get_token", return_value="secret"),
     ):
         before = dict(os.environ)
@@ -47,6 +47,7 @@ def test_cross_protocol_launcher_settings_are_child_only(tmp_path):
         settings = json.loads(args[args.index("--settings") + 1])
         # Claude Code's own default effort ("xhigh") is capped for translated routes.
         assert settings["maxEffortLevel"] == "high" and settings["alwaysThinkingEnabled"] is False
+        assert settings["permissions"] == {"deny": ["WebSearch"]}
         native_args, _ = build_invocation(
             config,
             Provider("native", "Native", "https://example.test/v1", execution_mode="gateway", protocol="messages"),
@@ -56,18 +57,19 @@ def test_cross_protocol_launcher_settings_are_child_only(tmp_path):
             gateway_url="http://127.0.0.1:8765",
             gateway_token="local",
         )
-        assert "maxEffortLevel" not in " ".join(native_args)
-        with pytest.raises(ClaudapterError, match="effort"):
-            build_invocation(
-                config, provider, "m", "max", [], gateway_url="http://127.0.0.1:8765", gateway_token="local"
-            )
+        assert "maxEffortLevel" not in " ".join(native_args) and "WebSearch" not in " ".join(native_args)
+        # A higher effort is used at the most this route can carry, not refused.
+        capped, _ = build_invocation(
+            config, provider, "m", "max", [], gateway_url="http://127.0.0.1:8765", gateway_token="local"
+        )
+        assert capped[capped.index("--effort") + 1] == "high"
 
 
 def test_loopback_proxy_bypass_does_not_change_parent_or_direct_mode(tmp_path):
     provider = Provider("demo", "Demo", "https://example.test", execution_mode="gateway", protocol="messages")
     config = Config({"demo": provider}, path=tmp_path / "config.toml")
     with (
-        patch("claudapter.launcher.shutil.which", return_value="claude.exe"),
+        patch("claudapter.command.shutil.which", return_value="claude.exe"),
         patch("claudapter.launcher.get_token", return_value="secret"),
         patch.dict(
             os.environ,
@@ -120,6 +122,8 @@ def test_gateway_passes_explicit_prefix_and_compatibility_policy(tmp_path, proto
     options = dict(captured["options"])
     # Default [retry]: the gateway retries by error class and logs decisions.
     assert options.pop("retry_policy").enabled and callable(options.pop("retry_log"))
+    assert options.pop("max_body_bytes") == 32 * 1024 * 1024
+    assert options.pop("adapt_requests") is True and options.pop("cli_notices") is True
     assert options == (
         {"upstream_reasoning": "provider_default"}
         if protocol == "messages"

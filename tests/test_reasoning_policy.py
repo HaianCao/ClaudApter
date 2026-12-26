@@ -52,11 +52,29 @@ def test_direct_policy_is_rejected(tmp_path):
         build_invocation(config, provider, "m", "default", [])
 
 
+@pytest.mark.parametrize(
+    "base,user,expected",
+    [
+        ("https://api.z.ai/api/anthropic", {}, "false"),
+        ("https://api.z.ai/api/anthropic", {"ENABLE_TOOL_SEARCH": "true"}, "true"),
+        ("https://api.anthropic.com", {}, None),
+    ],
+)
+def test_tool_search_is_off_for_compatible_providers_unless_chosen(base, user, expected):
+    with (
+        patch.dict("os.environ", user, clear=True),
+        patch("claudapter.command.shutil.which", return_value="claude.exe"),
+        patch("claudapter.launcher.get_token", return_value="fake"),
+    ):
+        _, env = build_invocation(Config(), Provider("demo", "Demo", base), "m", "default", [])
+    assert env.get("ENABLE_TOOL_SEARCH") == expected
+
+
 def test_native_reasoning_override_does_not_disable_unrelated_features():
     provider = Provider("demo", "Demo", "https://example.test", execution_mode="gateway", upstream_reasoning="disabled")
     with (
         patch.dict("os.environ", {}, clear=True),
-        patch("claudapter.launcher.shutil.which", return_value="claude.exe"),
+        patch("claudapter.command.shutil.which", return_value="claude.exe"),
         patch("claudapter.launcher.get_token", return_value="fake"),
     ):
         args, env = build_invocation(
@@ -65,7 +83,7 @@ def test_native_reasoning_override_does_not_disable_unrelated_features():
     assert env["MAX_THINKING_TOKENS"] == "0"
     assert "--settings" in args
     assert "DISABLE_PROMPT_CACHING" not in env
-    assert "ENABLE_TOOL_SEARCH" not in env
+    assert env["ENABLE_TOOL_SEARCH"] == "false"
     assert "CLAUDE_CODE_DISABLE_STRUCTURED_OUTPUTS" not in env
 
 
@@ -96,7 +114,7 @@ def test_auto_reasoning_keeps_provider_default_and_omits_unrepresentable_output(
 
 
 def test_direct_auto_does_not_disable_native_thinking(monkeypatch):
-    monkeypatch.setattr("claudapter.launcher.shutil.which", lambda _: "claude.exe")
+    monkeypatch.setattr("claudapter.command.shutil.which", lambda _: "claude.exe")
     monkeypatch.setattr("claudapter.launcher.get_token", lambda *_: "synthetic")
     monkeypatch.delenv("MAX_THINKING_TOKENS", raising=False)
     provider = Provider("demo", "Demo", "https://example.test/v1", upstream_reasoning="auto")

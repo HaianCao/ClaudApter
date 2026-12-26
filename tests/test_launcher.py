@@ -19,7 +19,7 @@ class LauncherTests(unittest.TestCase):
             config = Config({"demo": p}, path=Path(directory) / "config.toml")
             store_token(config, "demo", "secret")
             with (
-                patch("claudapter.launcher.shutil.which", return_value="claude.exe"),
+                patch("claudapter.command.shutil.which", return_value="claude.exe"),
                 patch.dict(
                     "os.environ",
                     {
@@ -44,7 +44,7 @@ class LauncherTests(unittest.TestCase):
             p = Provider("demo", "Demo", "https://gateway.test", "api_key")
             config = Config({"demo": p}, path=Path(directory) / "config.toml")
             store_token(config, "demo", "secret")
-            with patch("claudapter.launcher.shutil.which", return_value="claude.exe"):
+            with patch("claudapter.command.shutil.which", return_value="claude.exe"):
                 args, env = build_invocation(config, p, "claude-demo", "default", ["hello"], "print")
             self.assertEqual(args, ["claude.exe", "--model", "claude-demo", "-p", "hello"])
             self.assertEqual(env["ANTHROPIC_API_KEY"], "secret")
@@ -55,7 +55,7 @@ class LauncherTests(unittest.TestCase):
             p = Provider("demo", "Demo", "https://gateway.test", "api_key", execution_mode="gateway")
             config = Config({"demo": p}, path=Path(directory) / "config.toml")
             store_token(config, "demo", "upstream-secret")
-            with patch("claudapter.launcher.shutil.which", return_value="claude.exe"):
+            with patch("claudapter.command.shutil.which", return_value="claude.exe"):
                 args, env = build_invocation(
                     config,
                     p,
@@ -84,6 +84,8 @@ class LauncherTests(unittest.TestCase):
                 def __init__(self, upstream, base_url, key, inbound_token, auth_style, **policy):
                     assert policy.pop("model_snapshot") == (base_url, upstream, (("claude-demo", "claude-demo"),))
                     assert policy.pop("retry_policy").enabled and callable(policy.pop("retry_log"))
+                    assert policy.pop("max_body_bytes") == 32 * 1024 * 1024
+                    assert policy.pop("adapt_requests") is True and policy.pop("cli_notices") is True
                     assert policy == {"upstream_reasoning": "provider_default"}
                     self.inbound_token = inbound_token
                     events.append((upstream, base_url, key, auth_style))
@@ -116,7 +118,7 @@ class LauncherTests(unittest.TestCase):
                         "protoverta.model_snapshot": snapshot,
                     },
                 ),
-                patch("claudapter.launcher.shutil.which", return_value="claude.exe"),
+                patch("claudapter.command.shutil.which", return_value="claude.exe"),
                 patch("claudapter.launcher.subprocess.run", return_value=types.SimpleNamespace(returncode=3)) as run,
             ):
                 self.assertEqual(launch(config, p, "claude-demo", "default", []), 3)

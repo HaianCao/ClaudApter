@@ -32,7 +32,7 @@ def test_gateway_catalog_mapping_cache_scope_and_no_certification(tmp_path):
         assert cached_models(config, provider) == ([], True)
     body = cache_path(config).read_text()
     assert "fixture-one" not in body and "fixture-two" not in body
-    assert json.loads(body)["demo"]["model_info"][0]["capability_status"] == "unknown"
+    assert "capability_status" not in body
 
 
 def test_new_runtime_policies_round_trip_without_importing_catalog_settings_into_gateway(tmp_path):

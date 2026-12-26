@@ -1,11 +1,11 @@
+"""Model lists: reading them from a provider and keeping them on disk."""
+
 from __future__ import annotations
 
 import hashlib
 import json
 import math
-import os
 import sys
-import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -16,10 +16,12 @@ from http.client import HTTPException
 from pathlib import Path
 
 from .config import Config, Provider, cache_path, claude_base_url
-from .credentials import get_token, validate_token
+from .connection_probe import UNREACHABLE, UNREADABLE_MODEL_LIST, USER_AGENT, friendly_http_error
+from .credentials import get_token
 from .errors import ClaudapterError
 from .http_deadline import Deadline, DeadlineHTTPHandler, DeadlineHTTPSHandler, attach_deadline
-from .settings_store import SettingsGuard
+from .key_file import checked_key
+from .settings_store import SettingsGuard, atomic_bytes, user_path
 
 _UNSET = object()
 
@@ -36,9 +38,9 @@ def _headers(config: Config, provider: Provider, *, token=_UNSET) -> dict[str, s
     if token is _UNSET:
         token = get_token(config, provider.id)
     if not token:
-        raise ClaudapterError(f"No API key is saved for {provider.display_name}.")
-    token = validate_token(token)
-    headers = {"accept": "application/json"}
+        raise ClaudapterError(f"No API key is saved for {provider.display_name}. Run claude-ca setup and paste it.")
+    token = checked_key(token)
+    headers = {"accept": "application/json", "User-Agent": USER_AGENT}
     if provider.protocol == "messages":
         headers["anthropic-version"] = "2023-06-01"
     headers["Authorization" if provider.auth_mode == "bearer" else "x-api-key"] = (
@@ -51,14 +53,16 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, request, fp, code, msg, headers, newurl):
         if fp is not None:
             fp.close()
-        raise ClaudapterError("Provider redirected the API request; refusing to forward your key.")
+        raise ClaudapterError(
+            "The provider redirected the request to another address, so your key was not sent. Check the base URL."
+        )
 
 
 _OPENER = urllib.request.build_opener(_NoRedirect(), DeadlineHTTPHandler(), DeadlineHTTPSHandler())
 
 
-# Catalog documents are shallow. Python 3.14 parses far deeper JSON without
-# RecursionError, so bound nesting explicitly instead of relying on the parser.
+# Model lists are shallow. Python 3.14 parses very deep JSON without an error, so the depth is
+# limited here.
 MAX_JSON_DEPTH = 64
 
 
@@ -84,6 +88,21 @@ def _decode_json(raw):
     return value
 
 
+def _open_catalog(provider: Provider, request, *, timeout):
+    """Open a model-list request, turning provider errors into one actionable sentence."""
+    try:
+        return _OPENER.open(request, timeout=timeout)
+    except urllib.error.HTTPError as exc:
+        try:
+            body = exc.read(4096) if exc.fp is not None else b""
+        except (OSError, ValueError):
+            body = b""
+        exc.close()
+        raise ClaudapterError(f"{provider.display_name}: {friendly_http_error(exc.code, body)}") from None
+    except (urllib.error.URLError, OSError, HTTPException):
+        raise ClaudapterError(f"{provider.display_name}: {UNREACHABLE}") from None
+
+
 def request_json(request: urllib.request.Request, timeout: float = 12, *, budget=None) -> dict:
     try:
         if budget is None:
@@ -95,33 +114,32 @@ def request_json(request: urllib.request.Request, timeout: float = 12, *, budget
             try:
                 declared_size = int(response.headers.get("Content-Length", "0"))
             except ValueError as exc:
-                raise ClaudapterError("Provider returned an invalid Content-Length header.") from exc
+                raise ClaudapterError(UNREADABLE_MODEL_LIST) from exc
             if declared_size > 8_000_000:
-                raise ClaudapterError("Provider response is too large.")
+                raise ClaudapterError("The provider's model list is too large. Enter the model ID yourself.")
             payload = response.read(8_000_001)
             budget.remaining()
             if len(payload) > 8_000_000:
-                raise ClaudapterError("Provider response is too large.")
+                raise ClaudapterError("The provider's model list is too large. Enter the model ID yourself.")
             data = _decode_json(payload)
-            if not isinstance(data, dict):
-                raise ClaudapterError("Provider returned an invalid JSON object.")
-            return data
+            if not isinstance(data, dict | list):
+                raise ClaudapterError(UNREADABLE_MODEL_LIST)
+            return data if isinstance(data, dict) else {"data": data}
     except urllib.error.HTTPError as exc:
         try:
             body = exc.read(4096) if exc.fp is not None else b""
         except (OSError, ValueError):
             body = b""
         exc.close()
-        from .connection_probe import friendly_http_error
-
         raise ClaudapterError(friendly_http_error(exc.code, body)) from None
-    except (urllib.error.URLError, OSError, ValueError, UnicodeError, RecursionError, HTTPException) as exc:
-        raise ClaudapterError(f"Provider request failed: {type(exc).__name__}.") from None
+    except OSError:
+        raise ClaudapterError(UNREACHABLE) from None
+    except (ValueError, RecursionError, HTTPException):
+        raise ClaudapterError(UNREADABLE_MODEL_LIST) from None
 
 
-# Token limits that providers report in their model lists. These are the
-# provider's own numbers (OpenRouter and TokenHarbor report them; NVIDIA NIM
-# does not); nothing is estimated. The first positive integer found wins.
+# Fields in which providers report token limits. Nothing is estimated: some providers report none.
+# The first positive integer wins.
 _CONTEXT_FIELDS = (
     "context_window_tokens",
     "context_window",
@@ -235,7 +253,7 @@ def _gateway_models(config, provider, headers=None, budget=None, *, timeout=12):
         )
         policy_file = provider.gateway_runtime.get("catalog_policy_file")
         if policy_file:
-            path = Path(policy_file).expanduser()
+            path = user_path(policy_file)
             if not path.is_absolute():
                 path = (config.path.parent if config.path else Path.cwd()) / path
             policy = CatalogPolicy.load(path, provider.base_url)
@@ -245,12 +263,13 @@ def _gateway_models(config, provider, headers=None, budget=None, *, timeout=12):
 
             def upstream_open(request, *, timeout):
                 attach_deadline(request, active_budget)
-                return _OPENER.open(request, timeout=min(timeout, active_budget.remaining()))
+                return _open_catalog(provider, request, timeout=min(timeout, active_budget.remaining()))
 
             request_headers = _headers(config, provider) if headers is None else headers
-            # Skip mode lists every model with a valid ID; malformed optional
-            # metadata such as token limits is dropped, never guessed.
-            items = fetch_catalog(provider.base_url, request_headers, policy, upstream_open=upstream_open)
+            # Every model with a valid ID is listed; unusable details such as token limits are
+            # dropped.
+            prefix = _url(provider, "/v1/models").removesuffix("/models")
+            items = fetch_catalog(prefix, request_headers, policy, upstream_open=upstream_open)
             _note_skipped(items)
             return [item.as_dict() for item in items]
     except ImportError:
@@ -258,7 +277,7 @@ def _gateway_models(config, provider, headers=None, budget=None, *, timeout=12):
             "Gateway discovery needs the Protoverta component. Run the installer command again to repair it."
         ) from None
     except (ValueError, OSError, TypeError):
-        raise ClaudapterError("Gateway catalog failed validation or exceeded its resource budget.") from None
+        raise ClaudapterError(f"{provider.display_name}: {UNREADABLE_MODEL_LIST}") from None
 
 
 def _direct_models(config, provider, headers, timeout, budget=None):
@@ -279,7 +298,7 @@ def _direct_models(config, provider, headers, timeout, budget=None):
                 data = request_json(request, budget=active_budget)
                 entries = data.get("data")
                 if not isinstance(entries, list):
-                    raise ClaudapterError("Provider model catalog has no data array.")
+                    raise ClaudapterError(UNREADABLE_MODEL_LIST)
                 for entry in entries:
                     if isinstance(entry, dict) and isinstance(entry.get("id"), str) and entry["id"]:
                         name = entry.get("display_name") or entry.get("name")
@@ -292,40 +311,46 @@ def _direct_models(config, provider, headers, timeout, budget=None):
                     break
                 next_cursor = data.get("last_id")
                 if not isinstance(next_cursor, str) or not next_cursor or next_cursor == cursor:
-                    raise ClaudapterError("Provider model catalog has invalid pagination.")
+                    break  # The provider cannot name the next page; the models so far are still good.
                 cursor = next_cursor
-            else:
-                raise ClaudapterError("Provider model catalog exceeds 100 pages.")
     except (TimeoutError, ValueError):
-        raise ClaudapterError("Model discovery exceeded its total deadline or has an invalid timeout.") from None
+        raise ClaudapterError(
+            "The provider took too long to send its model list. Try again, or enter the model ID yourself."
+        ) from None
     return models
+
+
+def _read_models(headers, read, error_type):
+    """Read a model list as an ordinary request, then as an Anthropic one if that gives nothing.
+
+    With ``anthropic-version`` some providers rename models, leave some out or
+    list none at all. Anthropic's own API refuses requests without it.
+    """
+    if "anthropic-version" not in headers:
+        return read(headers)
+    try:
+        models = read({name: value for name, value in headers.items() if name != "anthropic-version"})
+        if any(models):
+            return models
+    except error_type as error:
+        if UNREACHABLE in str(error):
+            raise
+    return read(headers)
 
 
 def store_catalog(config, provider_id, entry):
     path = cache_path(config)
     try:
         with SettingsGuard(path).edit():
-            path.parent.mkdir(parents=True, exist_ok=True)
             try:
                 existing = _decode_json(path.read_text(encoding="utf-8")) if path.exists() else {}
             except ValueError:
-                # Invalid JSON/UTF-8 is disposable cache content. IO failures
-                # still leave this transaction through the outer handler.
+                # A damaged cache is replaced. I/O errors are handled below.
                 existing = {}
             if not isinstance(existing, dict):
                 existing = {}
             existing[provider_id] = entry
-            temporary = None
-            try:
-                with tempfile.NamedTemporaryFile(
-                    "w", encoding="utf-8", dir=path.parent, prefix=".models-", suffix=".tmp", delete=False
-                ) as stream:
-                    temporary = stream.name
-                    json.dump(existing, stream, ensure_ascii=False)
-                os.replace(temporary, path)
-            finally:
-                if temporary and os.path.exists(temporary):
-                    os.unlink(temporary)
+            atomic_bytes(path, json.dumps(existing, ensure_ascii=False).encode("utf-8"))
     except (OSError, ValueError):
         pass  # Catalog caching must never break a successful live discovery.
 
@@ -337,21 +362,15 @@ def fetch_models(
         token = get_token(config, provider.id)
     headers = _headers(config, provider, token=token)
     identity = _identity(config, provider, token=token)
-    gateway_info = (
-        _gateway_models(config, provider, headers, budget, timeout=timeout)
-        if provider.execution_mode == "gateway"
-        else None
-    )
-    models = (
-        {
-            item["id"]: {"id": item["id"], "display_name": item["display_name"], **_present_limits(item)}
-            for item in gateway_info
-        }
-        if gateway_info is not None
-        else _direct_models(config, provider, headers, timeout, budget)
-    )
-    result = list(models.values())
-    entry = {"identity": identity, "saved_at": time.time(), "models": result, "model_info": gateway_info}
+
+    def read(headers):
+        if provider.execution_mode != "gateway":
+            return list(_direct_models(config, provider, headers, timeout, budget).values())
+        items = _gateway_models(config, provider, headers, budget, timeout=timeout)
+        return [{"id": item["id"], "display_name": item["display_name"], **_present_limits(item)} for item in items]
+
+    result = _read_models(headers, read, ClaudapterError)
+    entry = {"identity": identity, "saved_at": time.time(), "models": result}
     if cache_sink is not None:
         cache_sink(entry)
     else:
@@ -405,8 +424,7 @@ def cached_models(config: Config, provider: Provider) -> tuple[list[dict[str, st
         ):
             return [], True
         saved_at, now = entry.get("saved_at"), time.time()
-        # The bounded comparison also rejects NaN/infinity and arbitrarily
-        # large JSON integers without a potentially overflowing float cast.
+        # Comparing also rejects NaN, infinity and integers too large for a float.
         if type(saved_at) not in (int, float) or not 0 <= saved_at <= now:
             return entry["models"], True
         return entry["models"], now - saved_at > 86_400

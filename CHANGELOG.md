@@ -3,6 +3,68 @@
 All notable changes to ClaudApter are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.4.0] - 2026-12-26
+
+Requires Protoverta 0.5.0; the installer pins and verifies its wheel.
+
+### Added
+- **Update offer.** `claude-ca` checks GitHub for a new release at start and lets you update now, later, or skip that version. `CLAUDE_CA_NO_UPDATE_CHECK=1` turns it off.
+- **Automatic API type.** Setup finds which API a provider has, completes the address and picks the connection, without generating anything.
+- **Automatic adaptation.** When a provider refuses optional parts of a request, the request is sent again without them. This works for any provider and model.
+- **Visible waits.** Claude Code shows when a request will be sent again and why, instead of waiting silently.
+- After a session, the terminal says what the provider does not support, why requests failed and what to do.
+- A documentation site. The README is now a short overview.
+
+### Changed
+- Final failures say in plain words what happened and what to do. Claude Code no longer asks you to log in when a provider refuses its key.
+- **New setup page.** It asks for a base URL and an API key, loads the models and is ready to run. Name and API type can be changed under **More settings**; about thirty other fields are gone from the page.
+- Technical options are set in `config.toml` only. Existing values keep working.
+- **Run Claude Code** remembers the chosen provider, model and effort.
+- `claude-ca doctor` contacts the provider only with `--allow-live`, in Direct mode too.
+
+### Fixed
+
+**Conversations**
+
+- One picture, PDF, broken or interrupted tool call, repeated call ID or item from another provider no longer blocks the whole conversation.
+- A conversation that outgrew the model's context window is compacted instead of staying stuck, in Direct mode too.
+- Results of tools that ran at the same time are sent in the order of the calls. Many models mixed them up without any error.
+- Work no longer stops when a model writes a tool call as text, sends an empty answer or uses a wrong tool name. `<think>` sections no longer appear in the answer.
+- Requests with several pictures or a large PDF may be up to 32 MB instead of 8 MB in gateway mode.
+- Claude Code's tool search is off for providers other than Anthropic; some refused the whole conversation after it was used. Web search is hidden on translated providers, where every call failed.
+
+**Errors and waiting**
+
+- A used-up allowance, a removed model and an unknown error that never changes are shown at once or after two retries, instead of after minutes of silent waiting.
+- When a busy provider says how soon to try again, the retry follows that.
+- A provider that takes a request and never answers is asked once more: after two minutes in gateway mode, four in Direct mode.
+- In Direct mode, an answer that is cut off is asked for again.
+
+**Setup and settings**
+
+- Providers whose firewall blocks Python's default name work. This was reported as a rejected key.
+- A provider that is down or paused, or lacks the chosen API, is named as such, with its own message.
+- Model lists in unusual formats are read, and errors name the cause.
+- An API that exists at the address but lists no models is no longer chosen when the provider has another one with models.
+- Models of a provider with an Anthropic Messages API are listed completely and under their usual names.
+- Adding a second provider on the same address no longer replaces the first.
+- `claude-ca run -p NAME` uses that provider's own model.
+- Comments and other lines of `.env` are kept, linked `.env` and `config.toml` files stay links, and files saved by Windows editors with a byte order mark are read.
+- A key with a typographic quotation mark or an accented letter is refused with an explanation.
+
+**Starting and installing**
+
+- Your own `--settings` after `claude-ca run --` are joined with those of ClaudApter instead of replacing them.
+- Setup prints its address, for terminals that cannot open a browser.
+- Notes about compatibility appear once, as one line, and a new major version of Claude Code no longer prevents starting. Neither does a version that cannot be read.
+- An update whose download was cut off no longer stops `claude-ca`.
+- Uninstalling on Linux and macOS no longer replaces a linked shell profile or removes lines that are not its own.
+
+### Security
+- In Direct mode, a redirect could send the API key to another host. Redirects are now refused.
+- On Windows, a project folder with its own `claude.exe`, `node.exe` or `powershell.exe` could have that file run. The current folder is no longer searched.
+- In Direct mode, a system proxy no longer receives Claude Code's local connection.
+
 ## [0.3.1] - 2026-11-11
 
 Still uses Protoverta 0.4.0.

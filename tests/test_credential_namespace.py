@@ -16,7 +16,7 @@ def test_native_auth_is_never_selected_and_gateway_token_survives(tmp_path, monk
     monkeypatch.setenv("CLAUDE_CA_ENV_FILE", str(tmp_path / ".env"))
     monkeypatch.setenv(legacy, "synthetic-native-token")
     monkeypatch.delenv(name, raising=False)
-    monkeypatch.setattr("claudapter.launcher.shutil.which", lambda _: "claude.exe")
+    monkeypatch.setattr("claudapter.command.shutil.which", lambda _: "claude.exe")
     provider = Provider(provider_id, "Fixture", "https://example.test/v1", execution_mode="gateway", protocol="chat")
     config = Config({provider_id: provider}, path=tmp_path / "config.toml")
     validate(config)
