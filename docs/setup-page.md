@@ -21,7 +21,6 @@ When no provider is saved yet, the form is already open. Later, choose the activ
 |---|---|
 | **Base URL** | The provider's API address, such as `https://provider.example/v1`. A missing `/v1` or an added endpoint such as `/chat/completions` is corrected automatically. |
 | **API key** | Paste the key. When editing, leave it empty to keep the saved key. |
-| **API type** (under **More settings**) | Leave it on *Automatic*: setup asks the provider which APIs it has. Anthropic Messages is preferred, because Claude Code speaks it itself. You can also choose one yourself. |
 
 Select **Save provider**. Setup then:
 
@@ -29,7 +28,16 @@ Select **Save provider**. Setup then:
 - checks the key with a free request (nothing is generated), and tells you if the key is rejected or the address has no such API;
 - picks the authentication (`Authorization: Bearer` or `x-api-key`) and the [connection](connections.md) automatically.
 
-The few other choices are under **More settings**; see [Optional settings](settings.md). Most people never need to open it.
+### More settings
+
+Both are automatic. Most people never open this.
+
+| Field | Meaning |
+|---|---|
+| **API type** | Leave it on *Automatic*: setup asks the provider which APIs it has. Anthropic Messages is preferred, because Claude Code speaks it itself. You can also choose one yourself. |
+| **Name** | Shown in the provider list. The provider ID used with `-p` is made from it once, when the provider is added. |
+
+Everything else is automatic too. Values you set in the [configuration file](config-file.md) are kept when you edit the provider here, except those the newly chosen API cannot use.
 
 The base URLs of well-known providers are listed under [Providers](providers.md).
 
@@ -37,13 +45,12 @@ The base URLs of well-known providers are listed under [Providers](providers.md)
 
 | Control | What it does |
 |---|---|
-| **Model** | Start typing to search the provider's model list, or type an exact model ID. The number next to a model is its context window. |
-| **Refresh list** | Reload the model list from the provider (this also happens each time you open the page or switch provider). |
-| **Reasoning effort** | Claude Code's effort level: *Model default*, `low`, `medium`, `high`, `xhigh` or `max`. Chat Completions and Responses providers carry at most `high`. |
+| **Model** | Select a model, start typing to search, or type an exact model ID. The number next to a model is its context window. The list is loaded from the provider each time you open the page or switch provider. |
+| **Reasoning effort** | Folded away, because the default suits most work. Claude Code's effort level: *Model default*, `low`, `medium`, `high`, `xhigh` or `max`. Chat Completions and Responses providers carry at most `high`. |
 | **Run Claude Code** | Save this choice, close the page and start Claude Code in the terminal. |
 | **Save without running** | Only save the choice for the next `claude-ca` launch. |
 
-The model's context window and output limit are taken from the provider's model list when the provider reports them. Set them yourself under **More settings** if needed.
+The model's context window and output limit are taken from the provider's model list when the provider reports them. When a conversation still grows too long, Claude Code is told so and compacts it.
 
 ## Other things on the page
 

@@ -38,7 +38,7 @@ from .settings_store import SettingsGuard, atomic_bytes
 from .web_http import SettingsHandler, SetupHTTPServer, render_page
 
 #: How the shared page differs between the two launchers.
-_APP = {
+_APP: dict[str, object] = {
     "command": "claude-ca",
     "header": "X-Claudapter-Token",
     "themeKey": "claudapter-theme",
@@ -47,9 +47,6 @@ _APP = {
     "effortDefault": "default",
     "effortKey": "effort",
     "choiceKey": "effort",
-    "maxOutput": True,
-    "subagentEffort": False,
-    "subagentsNeedNative": False,
 }
 _HTML = render_page(Path(__file__).with_name("web_template.html"), "ClaudApter", "Claude Code", _APP)
 

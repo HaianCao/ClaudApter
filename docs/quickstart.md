@@ -53,6 +53,6 @@ Your browser opens the setup page. In **1. Provider**:
 
 ## 3. Pick a model and run
 
-In **2. Model**, start typing to search the provider's models (or type the exact model ID), choose the reasoning effort, then select **Run Claude Code**. The page closes and Claude Code starts in the terminal.
+In **2. Model**, start typing to search the provider's models (or type the exact model ID), select one, then select **Run Claude Code**. The page closes and Claude Code starts in the terminal.
 
 Your choice is remembered: next time just run `claude-ca` in any project folder. Run `claude-ca setup` to change it.

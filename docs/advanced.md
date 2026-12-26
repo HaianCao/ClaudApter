@@ -20,7 +20,7 @@ External stdio MCP servers can be selected for one launch with `CLAUDE_CA_MCP_CO
 
 ## Subagents
 
-Subagents and background tasks use the model you selected, or the **Subagent model** set under [More settings](settings.md). Separate models for the Haiku, Sonnet, Opus and Fable aliases can be set with [`agent_models`](config-file.md#advanced-provider-settings).
+Subagents and background tasks use the model you selected. A smaller model for them, or separate models for the Haiku, Sonnet, Opus and Fable aliases, can be set with [`agent_models`](config-file.md#advanced-provider-settings).
 
 Known capability, effort and budget limits are checked for each requested model. Custom agent definitions and explicit overrides keep Claude Code's precedence.
 
@@ -60,7 +60,7 @@ Unsupported requests fail with a clear error instead of being silently changed. 
 
 ### Model limits
 
-Claude Code is given `CLAUDE_CODE_MAX_CONTEXT_TOKENS` and `CLAUDE_CODE_MAX_OUTPUT_TOKENS` from the provider's model list when it reports them. The output limit is capped at half the context window. Values set under **More settings** always win.
+Claude Code is given `CLAUDE_CODE_MAX_CONTEXT_TOKENS` and `CLAUDE_CODE_MAX_OUTPUT_TOKENS` from the provider's model list when it reports them. The output limit is capped at half the context window. Values in [`model_limits`](config-file.md#example) always win.
 
 The launcher also sets `CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK=1` (unless you set it), so Claude Code does not switch a flagged request to a built-in Claude model your provider does not serve.
 
