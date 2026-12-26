@@ -8,6 +8,7 @@ When a provider fails with a temporary error, ClaudApter waits and sends the sam
 
 - Output that already reached Claude Code is never sent again.
 - Defaults: up to **10 retries**, about **60 s** apart (± 20 %), **30 minutes** at most. If the provider names a time, that is used instead; a short one doubles with each retry, up to 60 s.
+- While it waits, Claude Code shows the countdown ("Retrying in 40s · attempt 2/10"), and the reason from the third attempt on. Side requests, such as naming the conversation, wait silently.
 - An unrecognised error that does not change is shown after 2 retries.
 - If a provider takes a request and sends nothing at all, the request is sent once more: after two minutes in gateway mode, four in Direct mode.
 - Press **Esc** in Claude Code to cancel; the wait stops too.

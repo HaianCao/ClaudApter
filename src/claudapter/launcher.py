@@ -261,7 +261,7 @@ def build_invocation(
         raise ClaudapterError(str(exc)) from None
     token = get_token(config, provider.id)
     if not token:
-        raise ClaudapterError(f"No API key is saved for {provider.display_name}.")
+        raise ClaudapterError(f"No API key is saved for {provider.display_name}. Run claude-ca setup and paste it.")
     token = checked_key(token)
     if not model.strip():
         raise ClaudapterError("Choose a model or enter its exact model ID.")
@@ -342,9 +342,7 @@ def _gateway(config: Config, provider: Provider, model: str | None = None):
         from protoverta.core import Protocol
         from protoverta.server import GatewayConfig, gateway_session
     except ImportError as exc:
-        raise ClaudapterError(
-            "Gateway mode needs a compatible Protoverta build installed in this Python environment."
-        ) from exc
+        raise ClaudapterError("A part of ClaudApter is missing. Run its installer again.") from exc
     try:
         upstream = Protocol(provider.protocol)
         base_url = (
@@ -352,7 +350,7 @@ def _gateway(config: Config, provider: Provider, model: str | None = None):
             if upstream == Protocol.MESSAGES
             else provider.base_url.rstrip("/")
         )
-        options: dict[str, Any] = {"max_body_bytes": MAX_REQUEST_BYTES, "adapt_requests": True}
+        options: dict[str, Any] = {"max_body_bytes": MAX_REQUEST_BYTES, "adapt_requests": True, "cli_notices": True}
         if upstream != Protocol.MESSAGES:
             options.update(client_profile="claude", messages_usage_policy="deferred")
         if model is not None:
@@ -397,7 +395,7 @@ def _gateway(config: Config, provider: Provider, model: str | None = None):
             **options,
         )
     except (ImportError, OSError, TypeError, ValueError) as exc:
-        raise ClaudapterError(f"Invalid or incompatible Protoverta gateway configuration: {exc}") from exc
+        raise ClaudapterError(f"Cannot start the local gateway for {provider.display_name}: {exc}") from exc
     return gateway, gateway_session
 
 

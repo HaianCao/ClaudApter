@@ -85,7 +85,7 @@ class LauncherTests(unittest.TestCase):
                     assert policy.pop("model_snapshot") == (base_url, upstream, (("claude-demo", "claude-demo"),))
                     assert policy.pop("retry_policy").enabled and callable(policy.pop("retry_log"))
                     assert policy.pop("max_body_bytes") == 32 * 1024 * 1024
-                    assert policy.pop("adapt_requests") is True
+                    assert policy.pop("adapt_requests") is True and policy.pop("cli_notices") is True
                     assert policy == {"upstream_reasoning": "provider_default"}
                     self.inbound_token = inbound_token
                     events.append((upstream, base_url, key, auth_style))
