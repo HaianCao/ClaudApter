@@ -96,7 +96,7 @@ def require_schema(
     """Allow verified and newer releases (newer ones warn); reject older or unknown ones."""
     if not schema_supported(version):
         raise exception(
-            f"{feature} requires Claude Code {describe(MINIMUM_SCHEMA_VERSION)} or newer; found {describe(version)}. Update Claude Code or choose Inherit harness settings."
+            f"{feature} requires Claude Code {describe(MINIMUM_SCHEMA_VERSION)} or newer; found {describe(version)}. Update Claude Code."
         )
     if version > max(VERIFIED_VERSIONS):
         warnings.warn(newer_release_note(version), RuntimeWarning, stacklevel=3)

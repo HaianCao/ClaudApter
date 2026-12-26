@@ -51,9 +51,7 @@ def test_launch_sets_limits_and_disables_refusal_model_fallback_unless_user_chos
 
 
 def _cache_limits(monkeypatch, limits):
-    from claudapter import catalog
-
-    monkeypatch.setattr(catalog, "cached_model_limits", lambda *_args, **_kwargs: limits)
+    monkeypatch.setattr(launcher, "cached_model_limits", lambda *_args, **_kwargs: limits)
 
 
 def test_reported_limits_read_provider_fields_and_ignore_invalid_values():

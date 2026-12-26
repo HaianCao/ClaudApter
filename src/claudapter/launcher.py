@@ -14,7 +14,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from .agent_models import agent_environment
-from .catalog import cached_model_names
+from .catalog import cached_model_limits, cached_model_names, launch_limits
 from .command import command_prefix, find_program, foreground_child
 from .config import (
     EFFORTS,
@@ -48,8 +48,6 @@ def session_model_limits(config: Config, provider: Provider, model: str, token=N
     (cached by setup or ``models list``); providers that report nothing keep
     Claude Code's own defaults.
     """
-    from .catalog import cached_model_limits, launch_limits
-
     manual = dict(provider.model_limits)
     try:
         reported = cached_model_limits(config, provider, model, token=token)
@@ -93,7 +91,7 @@ def model_override_notice(provider: Provider, environ=None) -> str | None:
     return (
         f"Note: {', '.join(names)} {'is' if len(names) == 1 else 'are'} set in your environment, so Claude Code uses "
         f"{'it' if len(names) == 1 else 'them'} for background tasks and subagents on {provider.display_name}. "
-        "If those models are not available there, unset them or choose agent models in claude-ca setup."
+        "If those models are not available there, unset them or set agent_models for the provider in config.toml."
     )
 
 
@@ -361,7 +359,6 @@ def _gateway(config: Config, provider: Provider, model: str | None = None):
             from protoverta.model_snapshot import ModelSnapshot, SnapshotModel
 
             from .agent_models import validate_agent_models
-            from .catalog import cached_model_names
 
             policy = validate_agent_models(provider.agent_models)
             identifiers = (model,) + tuple(value for key, value in policy.items() if key != "policy")

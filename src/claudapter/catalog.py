@@ -352,7 +352,7 @@ def fetch_models(
         else _direct_models(config, provider, headers, timeout, budget)
     )
     result = list(models.values())
-    entry = {"identity": identity, "saved_at": time.time(), "models": result, "model_info": gateway_info}
+    entry = {"identity": identity, "saved_at": time.time(), "models": result}
     if cache_sink is not None:
         cache_sink(entry)
     else:

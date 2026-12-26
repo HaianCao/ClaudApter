@@ -134,12 +134,16 @@ def test_selected_policy_is_child_only_and_keeps_auth_and_main_effort(tmp_path, 
         assert settings["alwaysThinkingEnabled"] is False
 
 
-def test_explicit_policy_on_unknown_version_fails_before_launch(tmp_path, monkeypatch):
+@pytest.mark.parametrize("version", [None, (2, 1, 0)])
+def test_only_a_custom_policy_needs_a_known_version(tmp_path, monkeypatch, version):
     config, provider = make_config(tmp_path, {"policy": "selected"})
-    monkeypatch.setattr(agent_models, "detect_version", lambda _: None)
+    monkeypatch.setattr(agent_models, "detect_version", lambda _: version)
     monkeypatch.setattr("claudapter.command.shutil.which", lambda _: "fixture.exe")
     monkeypatch.setattr(launcher, "get_token", lambda *_: "synthetic-provider")
-    with pytest.raises(ClaudapterError, match="Inherit"):
+    _, env = launcher.build_invocation(config, provider, "provider/selected", "high", [])
+    assert env["CLAUDE_CODE_SUBAGENT_MODEL"] == "provider/selected"
+    provider.agent_models = {"policy": "custom", "default": "provider/worker"}
+    with pytest.raises(ClaudapterError, match="Update Claude Code"):
         launcher.build_invocation(config, provider, "provider/selected", "high", [])
 
 

@@ -13,9 +13,10 @@ All notable changes to ClaudApter are listed here. The format follows
 - A documentation site. The README is now a short overview.
 
 ### Changed
-- **New setup page.** It asks for a base URL and an API key; **More settings** holds five optional fields instead of about thirty.
+- **New setup page.** It asks for a base URL and an API key, loads the models and is ready to run. Name and API type can be changed under **More settings**; about thirty other fields are gone from the page.
 - Technical options are set in `config.toml` only. Existing values keep working.
 - **Run Claude Code** remembers the chosen provider, model and effort.
+- `claude-ca doctor` contacts the provider only with `--allow-live`, in Direct mode too.
 
 ### Fixed
 
@@ -49,7 +50,7 @@ All notable changes to ClaudApter are listed here. The format follows
 
 - Your own `--settings` after `claude-ca run --` are joined with those of ClaudApter instead of replacing them.
 - Setup prints its address, for terminals that cannot open a browser.
-- Notes about compatibility appear once, as one line, and a new major version of Claude Code no longer prevents starting.
+- Notes about compatibility appear once, as one line, and a new major version of Claude Code no longer prevents starting. Neither does a version that cannot be read.
 - An update whose download was cut off no longer stops `claude-ca`.
 - Uninstalling on Linux and macOS no longer replaces a linked shell profile or removes lines that are not its own.
 
