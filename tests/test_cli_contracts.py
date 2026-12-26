@@ -76,3 +76,18 @@ def test_route_doctor_does_not_overwrite_report(configured, monkeypatch, tmp_pat
     with pytest.raises(ClientError, match="new report path"):
         route_doctor.route_doctor(config, provider, "fixture-model", allow_live=True, report=report)
     assert report.read_text(encoding="utf-8") == "preserve operator data"
+
+
+def test_doctor_contacts_nobody_without_permission(configured, monkeypatch, capsys):
+    from claudapter import cli
+
+    config, provider = configured
+    provider.execution_mode, provider.protocol = "direct", "messages"
+    monkeypatch.setattr(cli, "load", lambda: config)
+    monkeypatch.setattr(cli, "get_token", lambda *_: "fixture-key")
+    asked = []
+    monkeypatch.setattr(cli, "probe_messages", lambda *_: asked.append(1))
+    arguments = ["doctor", "-p", provider.id, "-m", "fixture-model"]
+    assert cli.main(arguments) == 0 and not asked
+    assert "--allow-live" in capsys.readouterr().out
+    assert cli.main([*arguments, "--allow-live"]) == 0 and asked

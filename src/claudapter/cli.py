@@ -8,6 +8,7 @@ import warnings
 
 from .catalog import fetch_models, probe_messages
 from .config import EFFORTS, Config, cache_path, load
+from .credentials import get_token
 from .errors import ClaudapterError
 from .launcher import launch
 from .updates import App, offer_update
@@ -47,7 +48,7 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_parser("providers", help="List configured providers")
     models = sub.add_parser("models", help="List provider models")
     models.add_argument("-p", "--provider", required=True)
-    doctor = sub.add_parser("doctor", help="Probe an Anthropic Messages endpoint (may incur API cost)")
+    doctor = sub.add_parser("doctor", help="Check a provider and model")
     doctor.add_argument("-p", "--provider", required=True)
     doctor.add_argument("-m", "--model", required=True)
     doctor.add_argument(
@@ -73,9 +74,17 @@ def _doctor(config: Config, args: argparse.Namespace) -> int:
         )
         for item in checks:
             print(f"{item['case']}: {item['outcome']} ({item['requests']} requests, {item['duration_ms']} ms)")
+        if not args.allow_live:
+            print("The settings are valid. Add --allow-live to send test requests, which may cost money.")
+            return 0
         return 0 if all(item["passed"] for item in checks) else 1
+    if not args.allow_live:
+        if not get_token(config, provider.id):
+            raise ClaudapterError(f"No API key is saved for {provider.display_name}.")
+        print("The settings are valid. Add --allow-live to send a test request, which may cost money.")
+        return 0
     probe_messages(config, provider, args.model)
-    print("Messages probe passed. Streaming and tool calls are not yet verified.")
+    print("The provider answered the test request.")
     return 0
 
 
