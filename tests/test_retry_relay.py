@@ -36,9 +36,10 @@ START = {
 }
 BLOCK = {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}
 DELTA = {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "PONG"}}
+BLOCK_STOP = {"type": "content_block_stop", "index": 0}
 STOP = {"type": "message_stop"}
 OVERLOADED = {"type": "error", "error": {"type": "overloaded_error", "message": "Overloaded"}}
-OK_STREAM = sse(START, BLOCK, DELTA, STOP)
+OK_STREAM = sse(START, BLOCK, DELTA, BLOCK_STOP, STOP)
 
 
 class Upstream:
@@ -130,6 +131,18 @@ class RelayTests(unittest.TestCase):
     def test_a_stream_with_the_wrong_content_type_is_passed_on(self):
         upstream = Upstream((200, "application/json", OK_STREAM))
         self.assertEqual(call(self.relay(upstream))[:2], (200, OK_STREAM))
+
+    def test_an_answer_gets_the_parts_claude_code_needs(self):
+        unnamed = b"".join(f"data: {json.dumps(event)}\n\n".encode() for event in (START, BLOCK, DELTA, STOP))
+        for payload in (unnamed, unnamed[:-1], unnamed + b": bye\n\n"):
+            with self.subTest(end=payload[-8:]):
+                upstream = Upstream((200, "text/event-stream", payload))
+                self.assertEqual(call(self.relay(upstream))[1].replace(b": keepalive\n\n", b""), OK_STREAM)
+
+    def test_half_an_event_at_the_end_is_not_sent(self):
+        cut = sse(START, BLOCK, DELTA) + b'event: content_block_delta\ndata: {"type": "content_blo'
+        upstream = Upstream((200, "text/event-stream", cut))
+        self.assertEqual(call(self.relay(upstream))[1], sse(START, BLOCK, DELTA))
 
     def test_transient_errors_are_retried_and_classified_in_the_log(self):
         upstream = Upstream(

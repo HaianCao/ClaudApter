@@ -7,6 +7,7 @@ All notable changes to ClaudApter are listed here. The format follows
 
 ### Fixed
 - With a direct connection, a provider that answers with plain JSON instead of a stream works. Claude Code used to need a second request for every answer.
+- With a direct connection, events without a name and content blocks without an end are accepted.
 
 ## [0.4.0] - 2026-12-26
 
