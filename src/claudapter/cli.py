@@ -144,7 +144,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "doctor":
             return _doctor(config, args)
         return _run(config, args)
-    except ClaudapterError as exc:
+    except (ClaudapterError, OSError) as exc:
         print(f"claude-ca: {exc}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:

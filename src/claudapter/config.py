@@ -233,7 +233,7 @@ def load(path: Path | None = None) -> Config:
     try:
         # Editors on Windows may put a byte order mark in front.
         raw = tomllib.loads(path.read_text(encoding="utf-8-sig"))
-        if type(raw.get("schema_version")) is not int or raw["schema_version"] != 1:
+        if type(raw.get("schema_version", 1)) is not int or raw.get("schema_version", 1) != 1:
             raise ClaudapterError("Unsupported config schema version.")
         defaults = raw.get("defaults", {})
         if not isinstance(defaults, dict):
