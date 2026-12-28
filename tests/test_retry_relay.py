@@ -1,5 +1,6 @@
 """Loopback-only tests for the direct-mode retry relay and [retry] config."""
 
+import http.client
 import json
 import socket
 import tempfile
@@ -11,6 +12,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
+from urllib.parse import urlsplit
 
 from protoverta.error_classes import RetryPolicy
 
@@ -143,6 +145,46 @@ class RelayTests(unittest.TestCase):
         cut = sse(START, BLOCK, DELTA) + b'event: content_block_delta\ndata: {"type": "content_blo'
         upstream = Upstream((200, "text/event-stream", cut))
         self.assertEqual(call(self.relay(upstream))[1], sse(START, BLOCK, DELTA))
+
+    def test_a_request_sent_in_chunks_arrives_whole(self):
+        upstream = Upstream((200, "text/event-stream", OK_STREAM))
+        relay = self.relay(upstream)
+        connection = http.client.HTTPConnection("127.0.0.1", urlsplit(relay).port, timeout=10)
+        self.addCleanup(connection.close)
+        path = urlsplit(relay).path + "/v1/messages"
+        pieces = [b'{"model":"m",', b'"stream":true}']
+        connection.request("POST", path, iter(pieces), {"Transfer-Encoding": "chunked"}, encode_chunked=True)
+        self.assertEqual(connection.getresponse().read(), OK_STREAM)
+        self.assertEqual(len(upstream.requests), 1)
+
+    def test_a_cli_that_gives_up_ends_the_retries(self):
+        upstream = Upstream((503, "application/json", b'{"error":{"message":"overloaded"}}'))
+        relay = self.relay(upstream, delay_seconds=30)
+        connection = http.client.HTTPConnection("127.0.0.1", urlsplit(relay).port, timeout=10)
+        connection.request("POST", urlsplit(relay).path + "/v1/messages", b'{"model":"m","stream":true}')
+        deadline = time.monotonic() + 5
+        while "retry 1" not in self.log() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        connection.close()
+        while "cancelled" not in self.log() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertIn("the CLI cancelled the request", self.log())
+        self.assertEqual(len(upstream.requests), 1)
+
+    def test_an_error_event_before_any_content_becomes_an_http_error(self):
+        too_long = {"type": "invalid_request_error", "message": "prompt is too long: 210000 tokens > 200000 maximum"}
+        cases = [
+            (sse(START, {"type": "error", "error": {"type": "authentication_error", "message": "bad key"}}), 401),
+            (sse(START, {"type": "error", "error": {"type": "unheard_of", "message": "odd"}}), 500),
+            (sse(START, {"type": "error", "error": too_long}), 400),
+            (sse(START), 502),
+        ]
+        for payload, expected in cases:
+            with self.subTest(expected=expected):
+                upstream = Upstream((200, "text/event-stream", payload))
+                status, body, _ = call(self.relay(upstream, max_retries=0), b'{"model":"m"}')
+                self.assertEqual(status, expected)
+                self.assertEqual(json.loads(body)["type"], "error")
 
     def test_transient_errors_are_retried_and_classified_in_the_log(self):
         upstream = Upstream(
