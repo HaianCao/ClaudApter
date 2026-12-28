@@ -3,6 +3,11 @@
 All notable changes to ClaudApter are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+- With a direct connection, a provider that answers with plain JSON instead of a stream works. Claude Code used to need a second request for every answer.
+
 ## [0.4.0] - 2026-12-26
 
 Requires Protoverta 0.5.0; the installer pins and verifies its wheel.

@@ -104,6 +104,33 @@ class RelayTests(unittest.TestCase):
     def log(self):
         return self.log_path.read_text(encoding="utf-8") if self.log_path.exists() else ""
 
+    def test_a_whole_json_answer_reaches_claude_code_as_a_stream(self):
+        answer = {
+            "id": "m",
+            "type": "message",
+            "role": "assistant",
+            "model": "x",
+            "content": [{"type": "text", "text": "PONG"}],
+            "stop_reason": "end_turn",
+            "usage": {"input_tokens": 5, "output_tokens": 3},
+        }
+        busy = {"type": "error", "error": {"type": "api_error", "message": "backend busy"}}
+        upstream = Upstream(
+            (200, "application/json", json.dumps(busy).encode()),
+            (200, "application/json; charset=utf-8", json.dumps(answer).encode()),
+        )
+        status, body, headers = call(self.relay(upstream))
+        self.assertEqual((status, headers["Content-Type"]), (200, "text/event-stream"))
+        self.assertIn(b"event: content_block_delta", body)
+        self.assertIn(b"PONG", body)
+        self.assertIn(b"event: message_stop", body)
+        self.assertEqual(len(upstream.requests), 2)
+        self.assertIn("backend busy", self.log())
+
+    def test_a_stream_with_the_wrong_content_type_is_passed_on(self):
+        upstream = Upstream((200, "application/json", OK_STREAM))
+        self.assertEqual(call(self.relay(upstream))[:2], (200, OK_STREAM))
+
     def test_transient_errors_are_retried_and_classified_in_the_log(self):
         upstream = Upstream(
             (400, "application/json", AZURE), (529, "application/json", BUSY), (200, "text/event-stream", OK_STREAM)
