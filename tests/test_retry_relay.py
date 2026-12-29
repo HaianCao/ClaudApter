@@ -146,6 +146,46 @@ class RelayTests(unittest.TestCase):
         upstream = Upstream((200, "text/event-stream", cut))
         self.assertEqual(call(self.relay(upstream))[1], sse(START, BLOCK, DELTA))
 
+    def test_a_whole_json_answer_arrives_complete_however_long(self):
+        text = "Xin chào " * 40_000
+        upstream = Upstream(
+            (
+                200,
+                "application/json",
+                json.dumps(
+                    {
+                        "id": "m",
+                        "type": "message",
+                        "role": "assistant",
+                        "model": "m",
+                        "content": [{"type": "text", "text": text}],
+                        "stop_reason": "end_turn",
+                        "usage": {"input_tokens": 1, "output_tokens": 1},
+                    }
+                ).encode(),
+            )
+        )
+        body = call(self.relay(upstream), b'{"model":"m","stream":true}')[1]
+        events = [json.loads(line[6:]) for line in body.decode().splitlines() if line.startswith("data: ")]
+        self.assertIn(text, "".join(json.dumps(event, ensure_ascii=False) for event in events))
+        self.assertEqual(events[-1]["type"], "message_stop")
+
+    def test_a_json_answer_stays_json_when_no_stream_was_asked_for(self):
+        answer = json.dumps(
+            {
+                "id": "m",
+                "type": "message",
+                "role": "assistant",
+                "model": "m",
+                "content": [{"type": "text", "text": "PONG"}],
+                "stop_reason": "end_turn",
+                "usage": {"input_tokens": 1, "output_tokens": 1},
+            }
+        ).encode()
+        upstream = Upstream((200, "application/json", answer))
+        status, body, headers = call(self.relay(upstream), b'{"model":"m"}')
+        self.assertEqual((status, body, headers["Content-Type"]), (200, answer, "application/json"))
+
     def test_a_request_sent_in_chunks_arrives_whole(self):
         upstream = Upstream((200, "text/event-stream", OK_STREAM))
         relay = self.relay(upstream)
