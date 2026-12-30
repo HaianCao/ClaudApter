@@ -34,14 +34,22 @@ def sse(*events):
 
 START = {
     "type": "message_start",
-    "message": {"id": "m", "type": "message", "role": "assistant", "content": [], "model": "x"},
+    "message": {
+        "id": "m",
+        "type": "message",
+        "role": "assistant",
+        "content": [],
+        "model": "x",
+        "usage": {"input_tokens": 1, "output_tokens": 0},
+    },
 }
 BLOCK = {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}
 DELTA = {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "PONG"}}
 BLOCK_STOP = {"type": "content_block_stop", "index": 0}
+END = {"type": "message_delta", "delta": {"stop_reason": "end_turn"}, "usage": {"output_tokens": 1}}
 STOP = {"type": "message_stop"}
 OVERLOADED = {"type": "error", "error": {"type": "overloaded_error", "message": "Overloaded"}}
-OK_STREAM = sse(START, BLOCK, DELTA, BLOCK_STOP, STOP)
+OK_STREAM = sse(START, BLOCK, DELTA, BLOCK_STOP, END, STOP)
 
 
 class Upstream:
@@ -135,11 +143,15 @@ class RelayTests(unittest.TestCase):
         self.assertEqual(call(self.relay(upstream))[:2], (200, OK_STREAM))
 
     def test_an_answer_gets_the_parts_claude_code_needs(self):
-        unnamed = b"".join(f"data: {json.dumps(event)}\n\n".encode() for event in (START, BLOCK, DELTA, STOP))
+        unnamed = b"".join(f"data: {json.dumps(event)}\n\n".encode() for event in (START, BLOCK, DELTA, END, STOP))
         for payload in (unnamed, unnamed[:-1], unnamed + b": bye\n\n"):
             with self.subTest(end=payload[-8:]):
                 upstream = Upstream((200, "text/event-stream", payload))
                 self.assertEqual(call(self.relay(upstream))[1].replace(b": keepalive\n\n", b""), OK_STREAM)
+
+    def test_an_answer_with_a_stop_reason_gets_the_last_event(self):
+        upstream = Upstream((200, "text/event-stream", sse(START, BLOCK, DELTA, END)))
+        self.assertEqual(call(self.relay(upstream))[1], OK_STREAM)
 
     def test_half_an_event_at_the_end_is_not_sent(self):
         cut = sse(START, BLOCK, DELTA) + b'event: content_block_delta\ndata: {"type": "content_blo'
