@@ -1,5 +1,6 @@
 """Loopback-only tests for the direct-mode retry relay and [retry] config."""
 
+import gzip
 import http.client
 import json
 import socket
@@ -61,10 +62,13 @@ class Upstream:
             def do_POST(self):
                 body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
                 upstream.requests.append((self.path, dict(self.headers), body))
-                status, kind, payload = upstream.replies.pop(0) if len(upstream.replies) > 1 else upstream.replies[0]
+                reply = upstream.replies.pop(0) if len(upstream.replies) > 1 else upstream.replies[0]
+                status, kind, payload, *headers = reply
                 self.send_response(status)
                 self.send_header("Content-Type", kind)
                 self.send_header("Content-Length", str(len(payload)))
+                for name, value in headers:
+                    self.send_header(name, value)
                 self.end_headers()
                 self.wfile.write(payload)
 
@@ -152,6 +156,17 @@ class RelayTests(unittest.TestCase):
     def test_an_answer_with_a_stop_reason_gets_the_last_event(self):
         upstream = Upstream((200, "text/event-stream", sse(START, BLOCK, DELTA, END)))
         self.assertEqual(call(self.relay(upstream))[1], OK_STREAM)
+
+    def test_a_whole_answer_arrives_however_the_connection_ends(self):
+        """A proxy may compress answers unasked, or close without the end of the chunks."""
+        cut = b"%x\r\n%s\r\n" % (len(OK_STREAM), OK_STREAM)
+        for name, value, payload in (
+            ("Content-Encoding", "gzip", gzip.compress(OK_STREAM)),
+            ("Transfer-Encoding", "chunked", cut),
+        ):
+            with self.subTest(header=name):
+                upstream = Upstream((200, "text/event-stream", payload, (name, value)))
+                self.assertEqual(call(self.relay(upstream))[1], OK_STREAM)
 
     def test_half_an_event_at_the_end_is_not_sent(self):
         cut = sse(START, BLOCK, DELTA) + b'event: content_block_delta\ndata: {"type": "content_blo'
