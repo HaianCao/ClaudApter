@@ -280,7 +280,7 @@ def _gateway_models(config, provider, headers=None, budget=None, *, timeout=12):
         raise ClaudapterError(f"{provider.display_name}: {UNREADABLE_MODEL_LIST}") from None
 
 
-def _direct_models(config, provider, headers, timeout, budget=None):
+def _direct_models(provider, headers, timeout, budget=None):
     # Anthropic's API uses cursor pagination; a gateway may provide fewer pages.
     models: dict[str, dict[str, str]] = {}
     cursor = ""
@@ -365,7 +365,7 @@ def fetch_models(
 
     def read(headers):
         if provider.execution_mode != "gateway":
-            return list(_direct_models(config, provider, headers, timeout, budget).values())
+            return list(_direct_models(provider, headers, timeout, budget).values())
         items = _gateway_models(config, provider, headers, budget, timeout=timeout)
         return [{"id": item["id"], "display_name": item["display_name"], **_present_limits(item)} for item in items]
 

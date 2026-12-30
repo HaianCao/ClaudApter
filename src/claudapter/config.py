@@ -144,7 +144,7 @@ def secret_var(provider_id: str) -> str:
     return secret_names(provider_id)[0]
 
 
-def validate_base_url(value: str, protocol: str = "messages") -> str:
+def validate_base_url(value: str) -> str:
     _text(value, "base_url", required=True)
     try:
         return normalize_base_url(value)
@@ -200,7 +200,7 @@ def validate(config: Config) -> None:
             raise ClaudapterError(f"Invalid provider: {provider_id}")
         if provider.protocol not in {"messages", "chat", "responses"}:
             raise ClaudapterError(f"Invalid protocol for {provider_id}.")
-        validate_base_url(provider.base_url, provider.protocol)
+        validate_base_url(provider.base_url)
         from .gateway_options import validate_gateway_runtime
 
         validate_gateway_runtime(provider.gateway_runtime, provider.execution_mode)
