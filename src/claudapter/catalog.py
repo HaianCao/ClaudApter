@@ -16,7 +16,7 @@ from http.client import HTTPException
 from pathlib import Path
 
 from .config import Config, Provider, cache_path, claude_base_url
-from .connection_probe import UNREACHABLE, UNREADABLE_MODEL_LIST, USER_AGENT, friendly_http_error
+from .connection_probe import UNREACHABLE, UNREADABLE_MODEL_LIST, USER_AGENT, friendly_http_error, uncompressed
 from .credentials import get_token
 from .errors import ClaudapterError
 from .http_deadline import Deadline, DeadlineHTTPHandler, DeadlineHTTPSHandler, attach_deadline
@@ -91,10 +91,10 @@ def _decode_json(raw):
 def _open_catalog(provider: Provider, request, *, timeout):
     """Open a model-list request, turning provider errors into one actionable sentence."""
     try:
-        return _OPENER.open(request, timeout=timeout)
+        return uncompressed(_OPENER.open(request, timeout=timeout))
     except urllib.error.HTTPError as exc:
         try:
-            body = exc.read(4096) if exc.fp is not None else b""
+            body = uncompressed(exc).read(4096) if exc.fp is not None else b""
         except (OSError, ValueError):
             body = b""
         exc.close()
@@ -110,7 +110,7 @@ def request_json(request: urllib.request.Request, timeout: float = 12, *, budget
                 return request_json(request, timeout, budget=owned)
         if request is not None:
             attach_deadline(request, budget)
-        with _OPENER.open(request, timeout=budget.remaining()) as response:
+        with uncompressed(_OPENER.open(request, timeout=budget.remaining())) as response:
             try:
                 declared_size = int(response.headers.get("Content-Length", "0"))
             except ValueError as exc:
@@ -127,7 +127,7 @@ def request_json(request: urllib.request.Request, timeout: float = 12, *, budget
             return data if isinstance(data, dict) else {"data": data}
     except urllib.error.HTTPError as exc:
         try:
-            body = exc.read(4096) if exc.fp is not None else b""
+            body = uncompressed(exc).read(4096) if exc.fp is not None else b""
         except (OSError, ValueError):
             body = b""
         exc.close()

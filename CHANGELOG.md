@@ -10,6 +10,7 @@ All notable changes to ClaudApter are listed here. The format follows
 - With a direct connection, events without a name and content blocks without an end are accepted.
 - With a direct connection, a finished answer counts as finished when the connection then breaks, and answers that a proxy compressed unasked are read.
 - Setup accepts the key of an account without credit and says that it needs credit. It used to call the key wrong and refuse to save it.
+- The model list and the connection check of setup work when a proxy compresses the answers.
 - An empty `config.toml` counts as no settings yet. `claude-ca` used to refuse to start.
 
 ## [0.4.0] - 2026-12-26
