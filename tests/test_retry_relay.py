@@ -1,5 +1,7 @@
 """Loopback-only tests for the direct-mode retry relay and [retry] config."""
 
+import gzip
+import http.client
 import json
 import socket
 import tempfile
@@ -11,6 +13,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
+from urllib.parse import urlsplit
 
 from protoverta.error_classes import RetryPolicy
 
@@ -32,13 +35,22 @@ def sse(*events):
 
 START = {
     "type": "message_start",
-    "message": {"id": "m", "type": "message", "role": "assistant", "content": [], "model": "x"},
+    "message": {
+        "id": "m",
+        "type": "message",
+        "role": "assistant",
+        "content": [],
+        "model": "x",
+        "usage": {"input_tokens": 1, "output_tokens": 0},
+    },
 }
 BLOCK = {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}
 DELTA = {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "PONG"}}
+BLOCK_STOP = {"type": "content_block_stop", "index": 0}
+END = {"type": "message_delta", "delta": {"stop_reason": "end_turn"}, "usage": {"output_tokens": 1}}
 STOP = {"type": "message_stop"}
 OVERLOADED = {"type": "error", "error": {"type": "overloaded_error", "message": "Overloaded"}}
-OK_STREAM = sse(START, BLOCK, DELTA, STOP)
+OK_STREAM = sse(START, BLOCK, DELTA, BLOCK_STOP, END, STOP)
 
 
 class Upstream:
@@ -50,10 +62,13 @@ class Upstream:
             def do_POST(self):
                 body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
                 upstream.requests.append((self.path, dict(self.headers), body))
-                status, kind, payload = upstream.replies.pop(0) if len(upstream.replies) > 1 else upstream.replies[0]
+                reply = upstream.replies.pop(0) if len(upstream.replies) > 1 else upstream.replies[0]
+                status, kind, payload, *headers = reply
                 self.send_response(status)
                 self.send_header("Content-Type", kind)
                 self.send_header("Content-Length", str(len(payload)))
+                for name, value in headers:
+                    self.send_header(name, value)
                 self.end_headers()
                 self.wfile.write(payload)
 
@@ -103,6 +118,140 @@ class RelayTests(unittest.TestCase):
 
     def log(self):
         return self.log_path.read_text(encoding="utf-8") if self.log_path.exists() else ""
+
+    def test_a_whole_json_answer_reaches_claude_code_as_a_stream(self):
+        answer = {
+            "id": "m",
+            "type": "message",
+            "role": "assistant",
+            "model": "x",
+            "content": [{"type": "text", "text": "PONG"}],
+            "stop_reason": "end_turn",
+            "usage": {"input_tokens": 5, "output_tokens": 3},
+        }
+        busy = {"type": "error", "error": {"type": "api_error", "message": "backend busy"}}
+        upstream = Upstream(
+            (200, "application/json", json.dumps(busy).encode()),
+            (200, "application/json; charset=utf-8", json.dumps(answer).encode()),
+        )
+        status, body, headers = call(self.relay(upstream))
+        self.assertEqual((status, headers["Content-Type"]), (200, "text/event-stream"))
+        self.assertIn(b"event: content_block_delta", body)
+        self.assertIn(b"PONG", body)
+        self.assertIn(b"event: message_stop", body)
+        self.assertEqual(len(upstream.requests), 2)
+        self.assertIn("backend busy", self.log())
+
+    def test_a_stream_with_the_wrong_content_type_is_passed_on(self):
+        upstream = Upstream((200, "application/json", OK_STREAM))
+        self.assertEqual(call(self.relay(upstream))[:2], (200, OK_STREAM))
+
+    def test_an_answer_gets_the_parts_claude_code_needs(self):
+        unnamed = b"".join(f"data: {json.dumps(event)}\n\n".encode() for event in (START, BLOCK, DELTA, END, STOP))
+        for payload in (unnamed, unnamed[:-1], unnamed + b": bye\n\n"):
+            with self.subTest(end=payload[-8:]):
+                upstream = Upstream((200, "text/event-stream", payload))
+                self.assertEqual(call(self.relay(upstream))[1].replace(b": keepalive\n\n", b""), OK_STREAM)
+
+    def test_an_answer_with_a_stop_reason_gets_the_last_event(self):
+        upstream = Upstream((200, "text/event-stream", sse(START, BLOCK, DELTA, END)))
+        self.assertEqual(call(self.relay(upstream))[1], OK_STREAM)
+
+    def test_a_whole_answer_arrives_however_the_connection_ends(self):
+        """A proxy may compress answers unasked, or close without the end of the chunks."""
+        cut = b"%x\r\n%s\r\n" % (len(OK_STREAM), OK_STREAM)
+        for name, value, payload in (
+            ("Content-Encoding", "gzip", gzip.compress(OK_STREAM)),
+            ("Transfer-Encoding", "chunked", cut),
+        ):
+            with self.subTest(header=name):
+                upstream = Upstream((200, "text/event-stream", payload, (name, value)))
+                self.assertEqual(call(self.relay(upstream))[1], OK_STREAM)
+
+    def test_half_an_event_at_the_end_is_not_sent(self):
+        cut = sse(START, BLOCK, DELTA) + b'event: content_block_delta\ndata: {"type": "content_blo'
+        upstream = Upstream((200, "text/event-stream", cut))
+        self.assertEqual(call(self.relay(upstream))[1], sse(START, BLOCK, DELTA))
+
+    def test_a_whole_json_answer_arrives_complete_however_long(self):
+        text = "Xin chào " * 40_000
+        upstream = Upstream(
+            (
+                200,
+                "application/json",
+                json.dumps(
+                    {
+                        "id": "m",
+                        "type": "message",
+                        "role": "assistant",
+                        "model": "m",
+                        "content": [{"type": "text", "text": text}],
+                        "stop_reason": "end_turn",
+                        "usage": {"input_tokens": 1, "output_tokens": 1},
+                    }
+                ).encode(),
+            )
+        )
+        body = call(self.relay(upstream), b'{"model":"m","stream":true}')[1]
+        events = [json.loads(line[6:]) for line in body.decode().splitlines() if line.startswith("data: ")]
+        self.assertIn(text, "".join(json.dumps(event, ensure_ascii=False) for event in events))
+        self.assertEqual(events[-1]["type"], "message_stop")
+
+    def test_a_json_answer_stays_json_when_no_stream_was_asked_for(self):
+        answer = json.dumps(
+            {
+                "id": "m",
+                "type": "message",
+                "role": "assistant",
+                "model": "m",
+                "content": [{"type": "text", "text": "PONG"}],
+                "stop_reason": "end_turn",
+                "usage": {"input_tokens": 1, "output_tokens": 1},
+            }
+        ).encode()
+        upstream = Upstream((200, "application/json", answer))
+        status, body, headers = call(self.relay(upstream), b'{"model":"m"}')
+        self.assertEqual((status, body, headers["Content-Type"]), (200, answer, "application/json"))
+
+    def test_a_request_sent_in_chunks_arrives_whole(self):
+        upstream = Upstream((200, "text/event-stream", OK_STREAM))
+        relay = self.relay(upstream)
+        connection = http.client.HTTPConnection("127.0.0.1", urlsplit(relay).port, timeout=10)
+        self.addCleanup(connection.close)
+        path = urlsplit(relay).path + "/v1/messages"
+        pieces = [b'{"model":"m",', b'"stream":true}']
+        connection.request("POST", path, iter(pieces), {"Transfer-Encoding": "chunked"}, encode_chunked=True)
+        self.assertEqual(connection.getresponse().read(), OK_STREAM)
+        self.assertEqual(len(upstream.requests), 1)
+
+    def test_a_cli_that_gives_up_ends_the_retries(self):
+        upstream = Upstream((503, "application/json", b'{"error":{"message":"overloaded"}}'))
+        relay = self.relay(upstream, delay_seconds=30)
+        connection = http.client.HTTPConnection("127.0.0.1", urlsplit(relay).port, timeout=10)
+        connection.request("POST", urlsplit(relay).path + "/v1/messages", b'{"model":"m","stream":true}')
+        deadline = time.monotonic() + 5
+        while "retry 1" not in self.log() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        connection.close()
+        while "cancelled" not in self.log() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertIn("the CLI cancelled the request", self.log())
+        self.assertEqual(len(upstream.requests), 1)
+
+    def test_an_error_event_before_any_content_becomes_an_http_error(self):
+        too_long = {"type": "invalid_request_error", "message": "prompt is too long: 210000 tokens > 200000 maximum"}
+        cases = [
+            (sse(START, {"type": "error", "error": {"type": "authentication_error", "message": "bad key"}}), 401),
+            (sse(START, {"type": "error", "error": {"type": "unheard_of", "message": "odd"}}), 500),
+            (sse(START, {"type": "error", "error": too_long}), 400),
+            (sse(START), 502),
+        ]
+        for payload, expected in cases:
+            with self.subTest(expected=expected):
+                upstream = Upstream((200, "text/event-stream", payload))
+                status, body, _ = call(self.relay(upstream, max_retries=0), b'{"model":"m"}')
+                self.assertEqual(status, expected)
+                self.assertEqual(json.loads(body)["type"], "error")
 
     def test_transient_errors_are_retried_and_classified_in_the_log(self):
         upstream = Upstream(

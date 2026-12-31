@@ -122,7 +122,7 @@ def probe_urls(base_url: str, protocol: str) -> tuple[str, str]:
     if protocol == "messages":
         base = claude_base_url(base_url)
         return base + "/v1/models", base + "/v1/messages"
-    prefix = validate_base_url(base_url, protocol).rstrip("/")
+    prefix = validate_base_url(base_url).rstrip("/")
     return prefix + "/models", prefix + ("/chat/completions" if protocol == "chat" else "/responses")
 
 
@@ -239,7 +239,7 @@ def save_provider(config: Config, body: dict) -> None:
     provider = Provider(
         provider_id,
         display_name,
-        validate_base_url(str(body.get("base_url", "")), protocol),
+        validate_base_url(str(body.get("base_url", ""))),
         mode,
         default_model,
         execution_mode,

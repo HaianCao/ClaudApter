@@ -3,6 +3,20 @@
 All notable changes to ClaudApter are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.5.0] - 2026-12-31
+
+Requires Protoverta 0.6.0; the installer pins and verifies its wheel.
+It completes answers with missing parts, keeps parallel tool calls apart and lets a
+conversation go on after a switch to a stricter provider.
+
+### Fixed
+- With a direct connection, a provider that answers with plain JSON instead of a stream works. Claude Code used to need a second request for every answer.
+- With a direct connection, events without a name and content blocks without an end are accepted.
+- With a direct connection, a finished answer counts as finished when the connection then breaks, and answers that a proxy compressed unasked are read.
+- Setup accepts the key of an account without credit and says that it needs credit. It used to call the key wrong and refuse to save it.
+- The model list and the connection check of setup work when a proxy compresses the answers.
+- An empty `config.toml` counts as no settings yet. `claude-ca` used to refuse to start.
+
 ## [0.4.0] - 2026-12-26
 
 Requires Protoverta 0.5.0; the installer pins and verifies its wheel.

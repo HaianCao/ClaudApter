@@ -13,14 +13,14 @@ ADAPTER_NAME="ClaudApter"
 ADAPTER_REPO="HaianCao/ClaudApter"
 ADAPTER_PACKAGE="claudapter"
 ADAPTER_COMMAND="claude-ca"
-ADAPTER_VERSION="0.4.0"
+ADAPTER_VERSION="0.5.0"
 CLI_NAME="Claude Code"
 CLI_COMMAND="claude"
 CLI_INSTALLER="https://claude.ai/install.sh"
 # Arguments run once after installing, to migrate older settings ("" for none).
 POST_INSTALL_CHECK=""
-PROTOVERTA_VERSION="0.5.0"
-PROTOVERTA_SHA256="779e13baf2ecf8ef8afc28df6d180cd66fe767eabd0294f540b100e555b851bf"
+PROTOVERTA_VERSION="0.6.0"
+PROTOVERTA_SHA256="4aa11d717529626b7f07cc81aa84450d42326852e134d27beecd85154f803ca0"
 
 non_interactive=0
 path_changes=1
